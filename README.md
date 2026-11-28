@@ -22,7 +22,6 @@ App de aprendizaje de idiomas (vocabulario, verbos, estructuras, libros y redacc
 | `ANTHROPIC_API_KEY` | Sí | Corrección de redacciones, anotación de libros, juez de estructuras |
 | `BOOK_ANNOTATION_MODEL` | No | Modelo para anotar libros |
 | `STRUCTURE_JUDGE_MODEL` | No | Modelo para juzgar traducciones de estructuras |
-| `EXTERNAL_API_KEY` | No | Clave de la API externa (`/api/v1/ext/*`, cabecera `X-API-Key`); vacía = desactivada |
 
 ## Despliegue en Railway
 
@@ -40,4 +39,4 @@ pg_dump --no-owner --no-acl --data-only --exclude-table=users "$LOCAL_DATABASE_U
 psql "$RAILWAY_DATABASE_URL" < datos.sql
 ```
 
-API externa para apuntar vocabulario desde un asistente (ChatGPT/Claude): ver [`docs/API.md`](docs/API.md).
+API externa con claves por usuario (se crean en la página «API» de la app) para apuntar vocabulario desde un asistente: ver [`docs/API.md`](docs/API.md).

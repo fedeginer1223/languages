@@ -6,6 +6,8 @@ import type {
   Verb,
   Essay,
   JudgeExampleResult,
+  ApiKey,
+  CreatedApiKey,
 } from '../types';
 
 const api = axios.create({
@@ -37,6 +39,13 @@ export const authApi = {
     api.post<{ user: AuthUser }>('/auth/login', { email, password }).then((res) => res.data.user),
   logout: () => api.post('/auth/logout').then((res) => res.data),
   me: () => api.get<{ user: AuthUser }>('/auth/me').then((res) => res.data.user),
+};
+
+export const apiKeysApi = {
+  list: () => api.get<ApiKey[]>('/api-keys').then((res) => res.data),
+  create: (name: string) => api.post<CreatedApiKey>('/api-keys', { name }).then((res) => res.data),
+  revoke: (id: string) => api.delete(`/api-keys/${id}`).then((res) => res.data),
+  getDocs: () => api.get<string>('/api-keys/docs', { responseType: 'text' }).then((res) => res.data),
 };
 
 export interface DueCounts {

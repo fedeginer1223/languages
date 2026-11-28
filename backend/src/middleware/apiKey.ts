@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import crypto from 'crypto';
+import { apiKeyService } from '../services/apiKeyService';
 
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 60;
@@ -14,12 +14,6 @@ function extractKey(req: Request): string | null {
     if (m) return m[1].trim();
   }
   return null;
-}
-
-function safeEqual(a: string, b: string): boolean {
-  const ha = crypto.createHash('sha256').update(a).digest();
-  const hb = crypto.createHash('sha256').update(b).digest();
-  return crypto.timingSafeEqual(ha, hb);
 }
 
 function rateLimited(id: string): boolean {
@@ -37,25 +31,28 @@ function rateLimited(id: string): boolean {
 }
 
 /**
- * Protects /api/v1/ext/* with EXTERNAL_API_KEY (header X-API-Key or
- * Authorization: Bearer). Handlers may set res.locals.extCreated for the log line.
+ * Protects /api/v1/ext/* with a per-user API key (header X-API-Key or
+ * Authorization: Bearer). Sets req.user like the session middleware does.
+ * Handlers may set res.locals.extCreated for the log line.
  */
-export function requireApiKey(req: Request, res: Response, next: NextFunction) {
-  const expected = process.env.EXTERNAL_API_KEY;
-  if (!expected || !expected.trim()) {
-    return res.status(503).json({ error: 'external_api_disabled' });
+export async function requireApiKey(req: Request, res: Response, next: NextFunction) {
+  try {
+    const provided = extractKey(req);
+    const auth = provided ? await apiKeyService.authenticate(provided) : null;
+    if (!provided || !auth) {
+      return res.status(401).json({ error: 'Invalid API key' });
+    }
+    if (rateLimited(auth.keyId)) {
+      return res.status(429).json({ error: 'rate_limited' });
+    }
+    req.user = { id: auth.userId };
+    res.on('finish', () => {
+      console.log(
+        `[ext] ${req.method} ${req.originalUrl.split('?')[0]} key=${provided.slice(0, 6)}… ip=${req.ip} status=${res.statusCode} created=${res.locals.extCreated ?? 0}`
+      );
+    });
+    next();
+  } catch (err) {
+    next(err);
   }
-  const provided = extractKey(req);
-  if (!provided || !safeEqual(provided, expected)) {
-    return res.status(401).json({ error: 'invalid_api_key' });
-  }
-  if (rateLimited(provided || req.ip || 'unknown')) {
-    return res.status(429).json({ error: 'rate_limited' });
-  }
-  res.on('finish', () => {
-    console.log(
-      `[ext] ${req.method} ${req.originalUrl.split('?')[0]} key=${provided.slice(0, 4)}… ip=${req.ip} status=${res.statusCode} created=${res.locals.extCreated ?? 0}`
-    );
-  });
-  next();
 }

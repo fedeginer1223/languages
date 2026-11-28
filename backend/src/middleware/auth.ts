@@ -11,8 +11,8 @@ declare module 'express-serve-static-core' {
 
 /**
  * Public API paths (no session needed).
- * /api/v1/ext/* is reserved for a future external API protected by an API key
- * (EXTERNAL_API_KEY) instead of the session cookie.
+ * /api/v1/ext/* is reserved for the external API protected by a per-user API key
+ * instead of the session cookie.
  */
 export function isPublicPath(path: string): boolean {
   return (

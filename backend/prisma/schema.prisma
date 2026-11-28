@@ -453,5 +453,21 @@ model User {
   createdAt    DateTime  @default(now())
   lastLoginAt  DateTime?
   languages    Language[]
+  apiKeys      ApiKey[]
   @@map("users")
+}
+
+model ApiKey {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  keyHash    String    @unique
+  prefix     String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  @@index([userId])
+  @@map("api_keys")
 }

@@ -14,6 +14,7 @@ import { grammarRouter } from './routes/grammar';
 import { bookRouter } from './routes/books';
 import { authRouter } from './routes/auth';
 import { extRouter } from './routes/ext';
+import { apiKeyRouter } from './routes/apiKeys';
 import { requireApiKey } from './middleware/apiKey';
 import { protectApi } from './middleware/auth';
 import { assertAuthConfig } from './services/authService';
@@ -31,12 +32,13 @@ app.use(express.json());
 app.use(cookieParser());
 
 // Auth: every /api/ path requires a session except /api/v1/auth/* and /api/v1/ext/*
-// (/ext is the external API, protected by EXTERNAL_API_KEY instead).
+// (/ext is the external API, protected by a per-user API key instead).
 app.use('/api/v1/auth', authRouter);
 app.use(protectApi);
 
 // Routes (all mounted after the auth middleware)
-app.use('/api/v1/ext', requireApiKey, extRouter); // public to the session check, protected by EXTERNAL_API_KEY
+app.use('/api/v1/ext', requireApiKey, extRouter); // public to the session check, protected by per-user API key
+app.use('/api/v1/api-keys', apiKeyRouter);
 app.use('/api/v1/languages', languageRouter);
 app.use('/api/v1/topics', topicRouter);
 app.use('/api/v1/words', wordRouter);

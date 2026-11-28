@@ -14,6 +14,7 @@ import {
   Sparkles,
   LogOut,
   BookMarked,
+  KeyRound,
 } from 'lucide-react';
 import { languagesApi } from '../services/api';
 import { useAuth } from '../auth/AuthProvider';
@@ -218,7 +219,18 @@ export default function Layout({ children }: LayoutProps) {
           </nav>
 
           {/* Logout */}
-          <div className="border-t border-sidebar-border px-3 py-3">
+          <div className="border-t border-sidebar-border px-3 py-3 space-y-1">
+            <button
+              onClick={() => navTo('/api-keys')}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all text-sm ${
+                location.pathname === '/api-keys'
+                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                  : 'text-sidebar-foreground hover:bg-sidebar-accent/50'
+              }`}
+            >
+              <KeyRound className="w-4 h-4" />
+              <span className="font-medium">API</span>
+            </button>
             <button
               onClick={handleLogout}
               className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all text-sm text-sidebar-foreground hover:bg-sidebar-accent/50"

@@ -13,18 +13,7 @@ const wrap =
   (req: Request, res: Response, next: NextFunction) =>
     fn(req, res).catch(next);
 
-/** Owner of the data exposed by the external API: EXTERNAL_API_USER_EMAIL, or the oldest user. */
-async function resolveOwnerId(): Promise<string | null> {
-  const email = process.env.EXTERNAL_API_USER_EMAIL?.trim();
-  const user = email
-    ? await prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } }, select: { id: true } })
-    : await prisma.user.findFirst({ orderBy: { createdAt: 'asc' }, select: { id: true } });
-  return user?.id ?? null;
-}
-
-async function findLanguage(code: string) {
-  const userId = await resolveOwnerId();
-  if (!userId) return null;
+async function findLanguage(userId: string, code: string) {
   return prisma.language.findFirst({
     where: { userId, code: { equals: code.trim(), mode: 'insensitive' } },
   });
@@ -32,9 +21,8 @@ async function findLanguage(code: string) {
 
 extRouter.get(
   '/languages',
-  wrap(async (_req, res) => {
-    const userId = await resolveOwnerId();
-    if (!userId) return res.json([]);
+  wrap(async (req, res) => {
+    const userId = req.user!.id;
     const langs = await prisma.language.findMany({
       where: { userId },
       select: { id: true, code: true, name: true },
@@ -48,7 +36,7 @@ extRouter.get(
   '/topics',
   wrap(async (req, res) => {
     const code = typeof req.query.language === 'string' ? req.query.language : '';
-    const lang = code ? await findLanguage(code) : null;
+    const lang = code ? await findLanguage(req.user!.id, code) : null;
     if (!lang) return res.status(404).json({ error: 'language_not_found' });
     const topics = await prisma.topic.findMany({
       where: { languageId: lang.id },
@@ -70,7 +58,7 @@ extRouter.post(
   '/words',
   wrap(async (req, res) => {
     const body = wordsBody.parse(req.body);
-    const lang = await findLanguage(body.language);
+    const lang = await findLanguage(req.user!.id, body.language);
     if (!lang) return res.status(404).json({ error: 'language_not_found' });
     const result = await wordService.importForLanguage(
       lang.id,
@@ -91,7 +79,7 @@ extRouter.get(
   wrap(async (req, res) => {
     const code = typeof req.query.language === 'string' ? req.query.language : '';
     const q = typeof req.query.q === 'string' ? normalizeTerm(req.query.q) : '';
-    const lang = code ? await findLanguage(code) : null;
+    const lang = code ? await findLanguage(req.user!.id, code) : null;
     if (!lang) return res.status(404).json({ error: 'language_not_found' });
     if (!q) return res.status(400).json({ error: 'q_required' });
     const words = await prisma.word.findMany({
@@ -137,7 +125,7 @@ extRouter.post(
   '/structures',
   wrap(async (req, res) => {
     const body = structuresBody.parse(req.body);
-    const lang = await findLanguage(body.language);
+    const lang = await findLanguage(req.user!.id, body.language);
     if (!lang) return res.status(404).json({ error: 'language_not_found' });
     const existing = await prisma.structure.findMany({
       where: { languageId: lang.id },

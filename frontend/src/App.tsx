@@ -14,6 +14,7 @@ import ErrorTrainingPage from './pages/ErrorTrainingPage';
 import SrsTrainingPage from './pages/SrsTrainingPage';
 import BooksPage from './pages/BooksPage';
 import BookReaderPage from './pages/BookReaderPage';
+import ApiKeysPage from './pages/ApiKeysPage';
 import StructuresPage from './pages/StructuresPage';
 import StructureSrsTrainingPage from './pages/StructureSrsTrainingPage';
 
@@ -54,6 +55,7 @@ function App() {
                   <Layout>
                     <Routes>
                       <Route path="/" element={<Navigate to="/languages" replace />} />
+                      <Route path="/api-keys" element={<ApiKeysPage />} />
                       <Route path="/languages" element={<LanguagesPage />} />
                       <Route path="/languages/:languageId" element={<LanguageDetailPage />} />
                       <Route path="/topics/:topicId" element={<TopicDetailPage />} />
