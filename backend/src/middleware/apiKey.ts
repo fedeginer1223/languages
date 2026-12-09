@@ -16,7 +16,7 @@ function extractKey(req: Request): string | null {
   return null;
 }
 
-function rateLimited(id: string): boolean {
+export function rateLimited(id: string): boolean {
   const now = Date.now();
   if (hits.size > 1000) {
     for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);

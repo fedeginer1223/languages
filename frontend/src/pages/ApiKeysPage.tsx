@@ -19,6 +19,7 @@ export default function ApiKeysPage() {
   const [name, setName] = useState('');
   const [created, setCreated] = useState<CreatedApiKey | null>(null);
   const [copied, setCopied] = useState(false);
+  const [mcpCopied, setMcpCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [docsCopied, setDocsCopied] = useState(false);
   const [docsError, setDocsError] = useState<string | null>(null);
@@ -30,6 +31,7 @@ export default function ApiKeysPage() {
     onSuccess: (k) => {
       setCreated(k);
       setCopied(false);
+      setMcpCopied(false);
       setName('');
       setError(null);
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
@@ -58,6 +60,17 @@ export default function ApiKeysPage() {
       setTimeout(() => setCopied(false), 2000);
     } catch {
       /* clipboard unavailable: the key stays selectable */
+    }
+  };
+
+  const handleCopyMcp = async () => {
+    if (!created) return;
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/mcp/${created.key}`);
+      setMcpCopied(true);
+      setTimeout(() => setMcpCopied(false), 2000);
+    } catch {
+      /* clipboard unavailable: the URL stays selectable */
     }
   };
 
@@ -143,6 +156,19 @@ export default function ApiKeysPage() {
               </Button>
             </div>
             <p className="text-sm text-muted-foreground">Guárdala ahora: no volverá a mostrarse.</p>
+            <div className="space-y-2 pt-2">
+              <Label>URL para ChatGPT (conector MCP)</Label>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 font-mono text-sm bg-muted rounded-md px-3 py-2 break-all select-all">{`${window.location.origin}/mcp/${created.key}`}</code>
+                <Button type="button" variant="outline" onClick={handleCopyMcp}>
+                  {mcpCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {mcpCopied ? 'Copiada' : 'Copiar'}
+                </Button>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Pégala como URL del servidor MCP en ChatGPT (Modo desarrollador), con autenticación «Sin autenticación». Contiene tu clave: no la compartas.
+              </p>
+            </div>
           </CardContent>
         </Card>
       )}
@@ -155,6 +181,9 @@ export default function ApiKeysPage() {
           <p>Descárgala y pégasela a tu asistente (Instinct, ChatGPT, Claude…) junto con tu clave.</p>
           <p>
             URL base: <code className="font-mono bg-muted rounded px-1.5 py-0.5">{baseUrl}</code>
+          </p>
+          <p>
+            Conector MCP: <code className="font-mono bg-muted rounded px-1.5 py-0.5">/mcp/&lt;clave&gt;</code>
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={handleDownloadDocs}>

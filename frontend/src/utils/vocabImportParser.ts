@@ -54,7 +54,7 @@ export async function parseSpreadsheet(file: File): Promise<ParsedRow[]> {
 export function parsePastedText(text: string): ParsedRow[] {
   const lines = text
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) => l.replace(/(?:\\\s*)+$/, '').trim())
     .filter((l) => l.length > 0);
   if (lines.length === 0) return [];
 

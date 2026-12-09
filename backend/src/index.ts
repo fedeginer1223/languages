@@ -14,6 +14,7 @@ import { grammarRouter } from './routes/grammar';
 import { bookRouter } from './routes/books';
 import { authRouter } from './routes/auth';
 import { extRouter } from './routes/ext';
+import { mcpRouter } from './routes/mcp';
 import { apiKeyRouter } from './routes/apiKeys';
 import { requireApiKey } from './middleware/apiKey';
 import { protectApi } from './middleware/auth';
@@ -33,6 +34,7 @@ app.use(cookieParser());
 
 // Auth: every /api/ path requires a session except /api/v1/auth/* and /api/v1/ext/*
 // (/ext is the external API, protected by a per-user API key instead).
+app.use('/mcp', mcpRouter); // MCP connector: has its own API-key auth
 app.use('/api/v1/auth', authRouter);
 app.use(protectApi);
 

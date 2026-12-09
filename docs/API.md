@@ -159,6 +159,33 @@ Respuesta 200:
 
 Duplicados: por `pattern` exacto; se devuelven como `{ "pattern": "…" }` y no se crean.
 
+## Conector MCP (ChatGPT y otros asistentes)
+
+Además de la API REST, LangLearn expone un servidor **MCP** (Model Context Protocol, transporte Streamable HTTP, sin estado) para asistentes que soportan conectores.
+
+- URL con la clave en la ruta (la que usa ChatGPT, con «Sin autenticación»): `https://languages-production-91295b55.up.railway.app/mcp/<clave>`
+- Alternativa para clientes que permiten cabeceras: `https://languages-production-91295b55.up.railway.app/mcp` con `Authorization: Bearer <clave>` (o `X-API-Key: <clave>`).
+- La URL con la clave dentro es secreta: no la compartas. Si se filtra, revoca la clave en la página «API».
+- Mismo límite: 60 peticiones por minuto por clave.
+
+Herramientas:
+
+| Herramienta | Tipo | Descripción |
+|---|---|---|
+| `get_languages` | lectura | Lista los idiomas del usuario (id, code, name) |
+| `get_topics` | lectura | `{ language }`: temas del idioma con nº de palabras |
+| `search_words` | lectura | `{ language, q }`: busca palabras por término o definición |
+| `add_words` | escritura | `{ language, topic?, words: [{ term, definition }] }`; sin `topic` van a «Vocabulario General». Devuelve `{ created, duplicates, topic }` |
+| `add_structures` | escritura | `{ language, structures: [{ pattern, category?, examples? }] }`. Devuelve `{ created, duplicates }` |
+
+Cómo conectarlo en ChatGPT:
+
+1. Ajustes → Apps y conectores (o «Conectores») → Ajustes avanzados → activa el **Modo desarrollador**.
+2. Crear → nombre «LangLearn»; URL del servidor MCP: `https://languages-production-91295b55.up.railway.app/mcp/<clave>`; Autenticación: «Sin autenticación» → Crear.
+3. En un chat, activa el conector LangLearn y pide, por ejemplo: «añade estas palabras a francés: …».
+
+Las herramientas de escritura (`add_words`, `add_structures`) piden confirmación por defecto en ChatGPT antes de ejecutarse.
+
 ## Errores
 
 | Código | Significado |

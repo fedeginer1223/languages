@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Input } from '../components/ui/Input';
 import { Label } from '../components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Checkbox } from '../components/ui/checkbox';
 import { DataTable } from '../components/ui/data-table/DataTable';
 import type { DataTableColumn } from '../components/ui/data-table/types';
@@ -17,6 +18,8 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '../components/ui/dialog';
 import type { Word, Topic } from '../types';
+
+const NEW_TOPIC = '__new__';
 
 export default function LanguageDetailPage() {
   const { languageId } = useParams<{ languageId: string }>();
@@ -35,7 +38,8 @@ export default function LanguageDetailPage() {
 
   // Bulk import state
   const [showImport, setShowImport] = useState(false);
-  const [importTopic, setImportTopic] = useState('');
+  const [importTopic, setImportTopic] = useState(''); // name typed for a new topic
+  const [importTopicSel, setImportTopicSel] = useState<string>(NEW_TOPIC); // topic id or NEW_TOPIC
   const [importText, setImportText] = useState('');
   const [importRows, setImportRows] = useState<ParsedRow[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
@@ -101,10 +105,11 @@ export default function LanguageDetailPage() {
   });
 
   const importVocabMutation = useMutation({
-    mutationFn: () => wordsApi.importForLanguage(languageId!, { topicName: importTopic.trim(), words: importRows }),
+    mutationFn: () => wordsApi.importForLanguage(languageId!, { topicName: effectiveImportTopic, words: importRows }),
     onSuccess: (res) => {
       const imported = topics?.find((t) => t.name.trim().toLowerCase() === res.topicName.trim().toLowerCase());
       if (languageId && imported) rememberTopic(languageId, imported.id);
+      if (languageId) { try { localStorage.setItem(`importTopic:${languageId}`, res.topicName); } catch { /* storage unavailable */ } }
       queryClient.invalidateQueries({ queryKey: ['topics', languageId] });
       queryClient.invalidateQueries({ queryKey: ['all-words', languageId] });
       setImportResult(res);
@@ -112,9 +117,30 @@ export default function LanguageDetailPage() {
     onError: (e: unknown) => setImportError(e instanceof Error ? e.message : 'error al importar'),
   });
 
+  const sortedImportTopics = useMemo(() => {
+    const isGeneral = (n: string) => n.trim().toLowerCase() === 'vocabulario general';
+    return [...(topics ?? [])].sort((a, b) =>
+      isGeneral(a.name) === isGeneral(b.name) ? a.name.localeCompare(b.name) : isGeneral(a.name) ? -1 : 1);
+  }, [topics]);
+  const effectiveImportTopic = importTopicSel === NEW_TOPIC
+    ? importTopic.trim()
+    : (topics?.find((t) => t.id === importTopicSel)?.name ?? '');
+
+  const openImport = () => {
+    let stored: string | null = null;
+    try { if (languageId) stored = localStorage.getItem(`importTopic:${languageId}`); } catch { /* storage unavailable */ }
+    const lower = (n: string) => n.trim().toLowerCase();
+    const pick = (stored ? sortedImportTopics.find((t) => lower(t.name) === lower(stored!)) : undefined)
+      ?? sortedImportTopics.find((t) => lower(t.name) === 'vocabulario general')
+      ?? sortedImportTopics[0];
+    if (pick) { setImportTopicSel(pick.id); setImportTopic(''); }
+    else { setImportTopicSel(NEW_TOPIC); setImportTopic('Vocabulario General'); }
+    setShowImport(true);
+  };
+
   const resetImport = () => {
     setShowImport(false);
-    setImportTopic(''); setImportText(''); setImportRows([]);
+    setImportTopic(''); setImportTopicSel(NEW_TOPIC); setImportText(''); setImportRows([]);
     setImportError(null); setImportResult(null);
   };
 
@@ -225,7 +251,7 @@ export default function LanguageDetailPage() {
           <Button variant="outline" size="sm" onClick={() => { setShowWordForm(!showWordForm); const def = pickDefaultTopic(topics, languageId); if (!showWordForm && def) setWordFormData({ ...wordFormData, topicId: def.id }); }}>
             {showWordForm ? 'Cancelar' : <><Plus className="w-4 h-4 mr-1" /> Palabra</>}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => { setShowImport(true); if (!importTopic) setImportTopic(pickDefaultTopic(topics, languageId)?.name ?? ''); }}>
+          <Button variant="outline" size="sm" onClick={openImport}>
             <Upload className="w-4 h-4 mr-1" /> Importar
           </Button>
           <Button size="sm" onClick={() => navigate(`/languages/${languageId}/srs-training?languageId=${languageId}`)}>
@@ -396,17 +422,24 @@ export default function LanguageDetailPage() {
             <div className="space-y-4">
               <div>
                 <Label>Topic</Label>
-                <Input
-                  value={importTopic}
-                  onChange={(e) => setImportTopic(e.target.value)}
-                  placeholder="Ej: Jardinería"
-                  list="topic-suggestions"
-                  className="mt-1"
-                />
-                <datalist id="topic-suggestions">
-                  {(topics ?? []).map((t) => <option key={t.id} value={t.name} />)}
-                </datalist>
-                <p className="text-xs text-muted-foreground mt-1">Elige uno existente o escribe uno nuevo — se crea automáticamente.</p>
+                <Select value={importTopicSel} onValueChange={setImportTopicSel}>
+                  <SelectTrigger className="mt-1 h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sortedImportTopics.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+                    <SelectItem value={NEW_TOPIC}>Nuevo tema…</SelectItem>
+                  </SelectContent>
+                </Select>
+                {importTopicSel === NEW_TOPIC && (
+                  <Input
+                    value={importTopic}
+                    onChange={(e) => setImportTopic(e.target.value)}
+                    placeholder="Nombre del nuevo tema"
+                    className="mt-2"
+                  />
+                )}
+                <p className="text-xs text-muted-foreground mt-1">Elige un tema o crea uno nuevo.</p>
               </div>
 
               <div className="flex items-center justify-between gap-3">
@@ -415,7 +448,7 @@ export default function LanguageDetailPage() {
                   className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border rounded-md px-2 py-1.5"
                   onClick={async () => {
                     const langName = language?.name ?? 'el idioma objetivo';
-                    const topicHint = importTopic.trim() || '{tema}';
+                    const topicHint = effectiveImportTopic || '{tema}';
                     const prompt =
 `Genera SOLO un CSV con vocabulario de ${langName} sobre "${topicHint}", sin explicaciones ni markdown.
 
@@ -521,7 +554,7 @@ Genera ~40 entradas (ajústalo si te pido otra cantidad).`;
                 <Button variant="outline" onClick={resetImport}>Cancelar</Button>
                 <Button
                   onClick={() => importVocabMutation.mutate()}
-                  disabled={importVocabMutation.isPending || importRows.length === 0 || !importTopic.trim()}
+                  disabled={importVocabMutation.isPending || importRows.length === 0 || !effectiveImportTopic}
                 >
                   {importVocabMutation.isPending ? (
                     <><Loader2 className="w-4 h-4 mr-1 animate-spin" /> Importando…</>
