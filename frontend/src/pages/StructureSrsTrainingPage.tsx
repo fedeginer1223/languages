@@ -382,6 +382,8 @@ export default function StructureSrsTrainingPage() {
     if (phase !== 'result-correct' && phase !== 'retry-banner') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
+      // Space on a focused button already activates it natively: avoid double-advance.
+      if (e.key === ' ' && (e.target as HTMLElement | null)?.tagName === 'BUTTON') return;
       e.preventDefault();
       if (phase === 'result-correct') goToNextStructure();
       else if (phase === 'retry-banner') beginRetryRound();
@@ -522,12 +524,17 @@ export default function StructureSrsTrainingPage() {
                 onChange={(e) => setAnswer(e.target.value)}
                 placeholder="Tu traducción…"
                 className="text-lg h-12"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                autoComplete="off"
+                enterKeyHint="go"
                 autoFocus
               />
-              <Button type="submit" className="w-full">Comprobar</Button>
+              <Button type="submit" className="w-full h-12" size="lg">Comprobar</Button>
             </form>
             <p className="text-xs text-muted-foreground text-center">
-              Enter para comprobar. Dejarlo vacío cuenta como fallo. Los fallos vuelven en la ronda de reintentos.
+              <span className="hidden [@media(pointer:fine)]:inline">Enter para comprobar. </span>Dejarlo vacío cuenta como fallo. Los fallos vuelven en la ronda de reintentos.
             </p>
           </CardContent>
         </Card>
@@ -593,10 +600,10 @@ export default function StructureSrsTrainingPage() {
                 </>
               );
             })()}
-            <Button onClick={goToNextStructure} className="w-full" size="lg">
+            <Button onClick={goToNextStructure} className="w-full h-12" size="lg">
               Continuar <ChevronRight className="w-4 h-4 ml-1" />
             </Button>
-            <p className="text-xs text-muted-foreground text-center">Enter para continuar</p>
+            <p className="hidden [@media(pointer:fine)]:block text-xs text-muted-foreground text-center">Enter para continuar</p>
           </CardContent>
         </Card>
       )}
@@ -648,9 +655,14 @@ export default function StructureSrsTrainingPage() {
                 onChange={(e) => setRetypeAnswer(e.target.value)}
                 placeholder="Cópiala exactamente…"
                 className="text-lg h-12"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                autoComplete="off"
+                enterKeyHint="done"
                 autoFocus
               />
-              <Button type="submit" className="w-full" disabled={!retypeAnswer.trim()}>
+              <Button type="submit" className="w-full h-12" size="lg" disabled={!retypeAnswer.trim()}>
                 <RotateCcw className="w-4 h-4 mr-1" /> Continuar
               </Button>
             </form>
@@ -661,7 +673,7 @@ export default function StructureSrsTrainingPage() {
                 variant="ghost"
                 size="sm"
                 onClick={markAsCorrectOverride}
-                className="text-muted-foreground hover:text-foreground"
+                className="text-muted-foreground hover:text-foreground h-auto min-h-11 whitespace-normal text-center"
               >
                 Marcar como correcta (era equivalente)
               </Button>
@@ -681,10 +693,10 @@ export default function StructureSrsTrainingPage() {
             <p className="text-muted-foreground">
               {retryQueue.length} estructura{retryQueue.length === 1 ? '' : 's'} para reintentar.
             </p>
-            <Button onClick={beginRetryRound} size="lg" autoFocus>
+            <Button onClick={beginRetryRound} size="lg" className="h-12 w-full sm:w-auto" autoFocus>
               Continuar
             </Button>
-            <p className="text-xs text-muted-foreground">Enter para continuar</p>
+            <p className="hidden [@media(pointer:fine)]:block text-xs text-muted-foreground">Enter para continuar</p>
           </CardContent>
         </Card>
       )}

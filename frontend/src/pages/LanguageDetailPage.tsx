@@ -237,14 +237,14 @@ export default function LanguageDetailPage() {
   }
 
   return (
-    <div className="p-6">
+    <div className="p-4 sm:p-6">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
         <div>
           <h1 className="text-3xl font-bold">{language?.name || 'Vocabulario'}</h1>
           <p className="text-muted-foreground mt-1">{allWords?.length || 0} palabras · {topics?.length || 0} topics</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => setShowTopicForm(!showTopicForm)}>
             {showTopicForm ? 'Cancelar' : <><Plus className="w-4 h-4 mr-1" /> Topic</>}
           </Button>
@@ -381,6 +381,27 @@ export default function LanguageDetailPage() {
         tableId="vocab-all"
         pageSize={25}
         defaultSorting={[{ id: 'createdAt', desc: false }]}
+        renderMobileRow={(w) => (
+          <div className="flex items-start gap-2 px-3 py-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="font-medium break-words">{w.term}</div>
+              <div className="text-sm text-muted-foreground break-words">{w.definition}</div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <Badge variant="secondary">{topicMap.get(w.topicId) || '?'}</Badge>
+                {w.attempts > 0 && (
+                  <span>
+                    {w.correctCount}/{w.attempts} ·{' '}
+                    <span className={w.successRate >= 75 ? 'text-green-600 font-semibold' : w.successRate >= 50 ? 'text-amber-600' : 'text-red-600 font-semibold'}>{Math.round(w.successRate)}%</span>
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex shrink-0 -mr-1">
+              <Button size="icon" variant="ghost" className="h-10 w-10" aria-label="Editar" onClick={() => handleEditWord(w)}><Pencil className="w-4 h-4" /></Button>
+              <Button size="icon" variant="ghost" className="h-10 w-10" aria-label="Eliminar" onClick={() => { if (window.confirm('¿Eliminar?')) deleteWordMutation.mutate(w.id); }}><Trash2 className="w-4 h-4" /></Button>
+            </div>
+          </div>
+        )}
       />
 
       {/* Edit Word Dialog */}

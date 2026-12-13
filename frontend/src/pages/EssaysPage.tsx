@@ -322,14 +322,14 @@ export default function EssaysPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="max-w-6xl mx-auto mb-8">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <Button variant="ghost" size="icon" onClick={() => navigate(`/languages/${languageId}`)}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div className="flex-1">
+          <div className="flex-1 min-w-[10rem]">
             <h1 className="text-3xl font-bold">Redacciones</h1>
             <p className="text-muted-foreground mt-1">Pega tus redacciones corregidas para entrenar errores</p>
           </div>
@@ -579,7 +579,7 @@ export default function EssaysPage() {
       <div className="max-w-6xl mx-auto mb-8">
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => setGrammarExpanded((v) => !v)}
@@ -617,7 +617,7 @@ export default function EssaysPage() {
 
       {/* Grammar import dialog */}
       <Dialog open={showGrammarImport} onOpenChange={(o) => { if (!o) { setShowGrammarImport(false); setGrammarDrafts([]); } }}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Importar gramática desde markdown</DialogTitle>
             <DialogDescription>
@@ -723,7 +723,7 @@ export default function EssaysPage() {
 
       {/* Grammar edit dialog */}
       <Dialog open={!!editingGrammar} onOpenChange={(o) => { if (!o) setEditingGrammar(null); }}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader><DialogTitle>Editar ítem de gramática</DialogTitle></DialogHeader>
           {editingGrammar && (
             <div className="space-y-3">
@@ -753,7 +753,7 @@ export default function EssaysPage() {
 
       {/* AI-corrected essay form */}
       <Dialog open={showAiForm} onOpenChange={(o) => { if (!o) { setShowAiForm(false); setAiTitle(''); setAiType('libre'); setAiText(''); setAiGrammarIds([]); } }}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Nueva redacción (corregida por IA)</DialogTitle>
             <DialogDescription>

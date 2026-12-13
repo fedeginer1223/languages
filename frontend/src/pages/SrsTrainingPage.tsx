@@ -267,9 +267,11 @@ export default function SrsTrainingPage() {
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   }, [phase, result, multipleChoiceOptions, currentWord]);
 
+  const startRetype = () => { setIsRetyping(true); setRetypeAnswer(''); setTimeout(() => inputRef.current?.focus(), 50); };
+
   useEffect(() => {
     if (!result || result.correct || isRetyping) return;
-    const h = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); setIsRetyping(true); setRetypeAnswer(''); } };
+    const h = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); startRetype(); } };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   }, [result, isRetyping]);
 
@@ -705,7 +707,8 @@ export default function SrsTrainingPage() {
             <div className="text-orange-500 text-5xl">&#x21bb;</div>
             <h2 className="text-2xl font-bold">Vuelve a intentarlo</h2>
             <p className="text-muted-foreground">{failedInRound.length} palabra{failedInRound.length !== 1 ? 's' : ''}</p>
-            <Button size="lg" onClick={dismissRetryBanner}>Continuar</Button>
+            <Button size="lg" className="h-12 w-full sm:w-auto" onClick={dismissRetryBanner}>Continuar</Button>
+            <p className="hidden [@media(pointer:fine)]:block text-xs text-muted-foreground">o pulsa Enter</p>
           </CardContent></Card>
         </div>
       </div>
@@ -762,7 +765,7 @@ export default function SrsTrainingPage() {
                 {loadingOptions ? <div className="text-center py-8 text-muted-foreground">Cargando...</div> : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {multipleChoiceOptions.map((opt, i) => (
-                      <Button key={i} type="button" variant="outline" className="h-auto py-4 px-6 text-left justify-start text-lg" onClick={() => handleMCSelect(opt)}>
+                      <Button key={i} type="button" variant="outline" className="h-auto min-h-12 py-4 px-4 sm:px-6 text-left justify-start text-lg whitespace-normal" onClick={() => handleMCSelect(opt)}>
                         <span className="flex items-center gap-3 w-full">
                           <span className="flex-shrink-0 w-8 h-8 rounded-full bg-muted flex items-center justify-center text-sm font-medium">{i + 1}</span>
                           <span className="flex-1">{opt}</span>
@@ -775,11 +778,11 @@ export default function SrsTrainingPage() {
             ) : (
               <form onSubmit={handleWrittenSubmit} className="space-y-6">
                 <span className="text-sm text-muted-foreground">Tu respuesta</span>
-                <div className="flex gap-1 mb-3 flex-wrap">
-                  {FRENCH_CHARS.map(c => <Button key={c} type="button" variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => insertChar(c)}>{c}</Button>)}
+                <div className="flex gap-2 sm:gap-1 mb-3 flex-wrap">
+                  {FRENCH_CHARS.map(c => <Button key={c} type="button" variant="outline" size="sm" className="h-11 w-11 p-0 text-base sm:h-8 sm:w-8 sm:text-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => insertChar(c)}>{c}</Button>)}
                 </div>
-                <Input ref={inputRef} value={answer} onChange={e => setAnswer(e.target.value)} placeholder="Escribe la respuesta" autoFocus className="text-lg py-6" />
-                <div className="flex justify-end"><Button type="submit" size="lg">Responder</Button></div>
+                <Input ref={inputRef} value={answer} onChange={e => setAnswer(e.target.value)} placeholder="Escribe la respuesta" autoFocus autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off" enterKeyHint="go" className="text-lg py-6" />
+                <div className="flex justify-end"><Button type="submit" size="lg" className="h-12 w-full sm:w-auto">Responder</Button></div>
               </form>
             )}
           </>) : (<>
@@ -794,14 +797,15 @@ export default function SrsTrainingPage() {
                   </div>
                   {result.userAnswer && <div className="border-2 border-orange-400 bg-orange-50 rounded-lg p-4"><X className="w-5 h-5 text-orange-600 inline mr-2" /><span className="text-lg">{result.userAnswer}</span></div>}
                   <div><p className="text-sm font-medium mb-2">Respuesta correcta</p><div className="border-2 border-green-600 border-dashed bg-green-50 rounded-lg p-4"><span className="text-lg font-medium">{result.expectedAnswer}</span></div></div>
-                  <p className="text-sm text-muted-foreground">Pulsa Enter para volver a escribirla</p>
+                  <Button size="lg" className="w-full h-12" onClick={startRetype}>Volver a escribirla</Button>
+                  <p className="hidden [@media(pointer:fine)]:block text-sm text-muted-foreground text-center">o pulsa Enter</p>
                 </>) : (<>
                   <div><p className="text-sm font-medium mb-2">Respuesta correcta</p><div className="border-2 border-green-600 border-dashed bg-green-50 rounded-lg p-4"><span className="text-lg font-medium">{result.expectedAnswer}</span></div></div>
                   <p className="text-sm font-medium">Vuelve a escribirla</p>
-                  <div className="flex gap-1 flex-wrap">{FRENCH_CHARS.map(c => <Button key={c} type="button" variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => insertChar(c)}>{c}</Button>)}</div>
+                  <div className="flex gap-2 sm:gap-1 flex-wrap">{FRENCH_CHARS.map(c => <Button key={c} type="button" variant="outline" size="sm" className="h-11 w-11 p-0 text-base sm:h-8 sm:w-8 sm:text-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => insertChar(c)}>{c}</Button>)}</div>
                   <form onSubmit={handleRetypeSubmit} className="space-y-4">
-                    <Input ref={inputRef} value={retypeAnswer} onChange={e => setRetypeAnswer(e.target.value)} placeholder="Escribe" autoFocus required className="text-lg py-6" />
-                    <Button type="submit" size="lg" className="w-full">Comprobar</Button>
+                    <Input ref={inputRef} value={retypeAnswer} onChange={e => setRetypeAnswer(e.target.value)} placeholder="Escribe" autoFocus required autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off" enterKeyHint="done" className="text-lg py-6" />
+                    <Button type="submit" size="lg" className="w-full h-12">Comprobar</Button>
                   </form>
                 </>)}
               </div>

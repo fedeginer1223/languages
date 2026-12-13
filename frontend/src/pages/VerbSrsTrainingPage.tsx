@@ -715,8 +715,8 @@ export default function VerbSrsTrainingPage() {
             <p className="text-muted-foreground">
               {retryQueue.length} tiempo{retryQueue.length === 1 ? '' : 's'} con formas por reintentar.
             </p>
-            <Button onClick={beginRetryRound} size="lg" autoFocus>Continuar</Button>
-            <p className="text-xs text-muted-foreground">Enter para continuar</p>
+            <Button onClick={beginRetryRound} size="lg" className="h-12 w-full sm:w-auto" autoFocus>Continuar</Button>
+            <p className="hidden [@media(pointer:fine)]:block text-xs text-muted-foreground">Enter para continuar</p>
           </CardContent>
         </Card>
       )}
@@ -791,6 +791,7 @@ export default function VerbSrsTrainingPage() {
                         value={row.answer}
                         onChange={(e) => setRows((prev) => ({ ...prev, [it.id]: { ...prev[it.id], answer: e.target.value } }))}
                         onKeyDown={(e) => handleKeyDown(e, it.id)}
+                        autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off" enterKeyHint="next"
                         className={`border-0 focus-visible:ring-0 bg-transparent h-11 px-0 ${isWrong || isRetype ? 'placeholder:text-red-400' : ''}`}
                         placeholder={
                           isRetype ? `Copia: ${row.expected}`
@@ -813,15 +814,16 @@ export default function VerbSrsTrainingPage() {
           </div>
 
           {(groupPhase === 'input' || groupPhase === 'retype') && (
-            <div className="flex flex-wrap gap-1 justify-center">
+            <div className="flex flex-wrap gap-2 sm:gap-1 justify-center">
               {FRENCH_CHARS.map((char) => (
                 <Button
                   key={char}
                   type="button"
                   variant="outline"
                   size="sm"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => insertChar(char)}
-                  className="min-w-[40px]"
+                  className="h-11 min-w-11 text-base sm:h-8 sm:min-w-[40px] sm:text-sm"
                 >
                   {char}
                 </Button>
@@ -832,7 +834,7 @@ export default function VerbSrsTrainingPage() {
           {groupPhase === 'input' && (
             <Button
               onClick={verifyAll}
-              className="w-full bg-green-600 hover:bg-green-700"
+              className="w-full h-12 bg-green-600 hover:bg-green-700"
               size="lg"
               disabled={verifying}
             >
@@ -840,17 +842,17 @@ export default function VerbSrsTrainingPage() {
             </Button>
           )}
           {groupPhase === 'reviewing' && (
-            <Button onClick={startRetypePass} className="w-full" size="lg" autoFocus>
+            <Button onClick={startRetypePass} className="w-full h-12" size="lg" autoFocus>
               Continuar (copiar las correcciones)
             </Button>
           )}
           {groupPhase === 'retype' && (
-            <Button onClick={verifyRetype} className="w-full" size="lg">
+            <Button onClick={verifyRetype} className="w-full h-12" size="lg">
               Continuar al siguiente tiempo
             </Button>
           )}
           {groupPhase === 'verified' && (
-            <Button onClick={continueToNext} className="w-full" size="lg" autoFocus>
+            <Button onClick={continueToNext} className="w-full h-12" size="lg" autoFocus>
               {groupIndex + 1 >= currentRound.length && retryQueue.length === 0
                 ? 'Terminar sesión'
                 : 'Continuar'}
@@ -859,7 +861,7 @@ export default function VerbSrsTrainingPage() {
 
           {groupPhase === 'input' && (
             <p className="text-xs text-muted-foreground text-center">
-              Rellena todas las filas y pulsa <strong>Verificar</strong>. Enter salta al siguiente input; en la última fila envía.
+              Rellena todas las filas y pulsa <strong>Verificar</strong>.<span className="hidden [@media(pointer:fine)]:inline"> Enter salta al siguiente input; en la última fila envía.</span>
             </p>
           )}
           {groupPhase === 'reviewing' && (

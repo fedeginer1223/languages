@@ -297,13 +297,13 @@ export default function StructuresPage() {
   ).length;
 
   return (
-    <div className="p-8">
+    <div className="p-4 sm:p-8">
       <div className="max-w-7xl mx-auto mb-8">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <Button variant="ghost" size="icon" onClick={() => navigate(`/languages/${languageId}`)}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div className="flex-1">
+          <div className="flex-1 min-w-[10rem]">
             <h1 className="text-3xl font-bold">Estructuras</h1>
             <p className="text-muted-foreground mt-1">Traduce del español para automatizar la estructura. Cada ejemplo se domina con 2 aciertos.</p>
           </div>
@@ -321,7 +321,7 @@ export default function StructuresPage() {
 
       {/* Definition dialog (create/edit) */}
       <Dialog open={showForm} onOpenChange={(open) => { if (!open) resetForm(); }}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing ? 'Editar estructura' : 'Nueva estructura'}</DialogTitle>
             <DialogDescription>
@@ -414,7 +414,7 @@ export default function StructuresPage() {
 
       {/* Approval / regenerate dialog */}
       <Dialog open={approvalOpen} onOpenChange={(open) => { if (!open) { setApprovalOpen(false); setApprovalStructureId(null); } }}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Ejemplos de traducción</DialogTitle>
             <DialogDescription>

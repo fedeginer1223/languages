@@ -60,19 +60,19 @@ Enter ("Pulsa Enter para volver a escribirla", "Enter para continuar"), escuchan
 En el móvil, con el teclado cerrado, no hay Enter → te quedas atascado.
 
 Entrenamientos (vocabulario, verbos, estructuras, errores)
-- [ ] Todo paso que hoy depende de Enter tiene también un **botón visible** grande (Continuar / Reintentar / Siguiente).
+- [x] Todo paso que hoy depende de Enter tiene también un **botón visible** grande (Continuar / Reintentar / Siguiente).
       Enter sigue funcionando en ordenador.
-- [ ] Inputs con `enterKeyHint` ("next"/"done") y sin autocorrección/mayúscula automática
+- [x] Inputs con `enterKeyHint` ("next"/"done") y sin autocorrección/mayúscula automática
       (`autoCapitalize="off"`, `autoCorrect="off"`, `spellCheck={false}`) para no falsear respuestas.
-- [ ] El foco vuelve al input al pasar de palabra (teclado abierto sin tocar).
-- [ ] Botones de opción múltiple y de caracteres especiales (é, à, ç…) con tamaño táctil (≥ 44 px).
-- [ ] Textos de ayuda: "Pulsa Enter" solo en pantallas con teclado físico; en móvil no se muestran.
+- [x] El foco vuelve al input al pasar de palabra (teclado abierto sin tocar).
+- [x] Botones de opción múltiple y de caracteres especiales (é, à, ç…) con tamaño táctil (≥ 44 px).
+- [x] Textos de ayuda: "Pulsa Enter" solo en pantallas con teclado físico; en móvil no se muestran.
 
 Resto de la app
-- [ ] Revisar pantalla a pantalla a 375 px de ancho (iPhone) con capturas: listas de palabras,
+- [x] Revisar pantalla a pantalla a 375 px de ancho (iPhone) con capturas: listas de palabras,
       detalle de idioma, redacciones, estructuras, API, diálogos (importar, marcar…).
-- [ ] Nada se sale horizontalmente; tablas → tarjetas o scroll; diálogos caben en pantalla.
-- [ ] El menú lateral ya se pliega en móvil; comprobar que funciona bien.
+- [x] Nada se sale horizontalmente; tablas → tarjetas o scroll; diálogos caben en pantalla.
+- [x] El menú lateral ya se pliega en móvil; comprobar que funciona bien.
 
 Opcional (más adelante)
 - [ ] PWA: añadir a pantalla de inicio como si fuera una app.

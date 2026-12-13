@@ -189,10 +189,10 @@ export default function VerbsPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="max-w-6xl mx-auto mb-8">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <Button
             variant="ghost"
             size="icon"
@@ -200,7 +200,7 @@ export default function VerbsPage() {
           >
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div className="flex-1">
+          <div className="flex-1 min-w-[10rem]">
             <h1 className="text-3xl font-bold">Verbos</h1>
             <p className="text-muted-foreground mt-1">
               Gestiona los verbos para practicar sus conjugaciones

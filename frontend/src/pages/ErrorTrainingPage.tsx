@@ -99,7 +99,13 @@ export default function ErrorTrainingPage() {
     if (started && inputRef.current) {
       setTimeout(() => inputRef.current?.focus(), 50);
     }
-  }, [currentIndex, started, showRetryBanner, result]);
+  }, [currentIndex, started, showRetryBanner, result, isRetyping]);
+
+  const startRetype = () => {
+    setIsRetyping(true);
+    setRetypeAnswer('');
+    setTimeout(() => inputRef.current?.focus(), 50);
+  };
 
   // Enter to dismiss error → start retype
   useEffect(() => {
@@ -107,8 +113,7 @@ export default function ErrorTrainingPage() {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        setIsRetyping(true);
-        setRetypeAnswer('');
+        startRetype();
       }
     };
     window.addEventListener('keydown', handler);
@@ -278,7 +283,8 @@ export default function ErrorTrainingPage() {
               <div className="text-orange-500 text-5xl">&#x21bb;</div>
               <h2 className="text-2xl font-bold">Vuelve a intentarlo</h2>
               <p className="text-muted-foreground">{failedInRound.length} error{failedInRound.length !== 1 ? 'es' : ''} para repasar</p>
-              <Button size="lg" onClick={dismissRetryBanner}>Continuar</Button>
+              <Button size="lg" className="h-12 w-full sm:w-auto" onClick={dismissRetryBanner}>Continuar</Button>
+              <p className="hidden [@media(pointer:fine)]:block text-xs text-muted-foreground">o pulsa Enter</p>
             </CardContent>
           </Card>
         </div>
@@ -324,9 +330,9 @@ export default function ErrorTrainingPage() {
                 </div>
 
                 {/* French chars */}
-                <div className="flex gap-1 mb-4 flex-wrap">
+                <div className="flex gap-2 sm:gap-1 mb-4 flex-wrap">
                   {FRENCH_CHARS.map((char) => (
-                    <Button key={char} type="button" variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => insertChar(char)}>
+                    <Button key={char} type="button" variant="outline" size="sm" className="h-11 w-11 p-0 text-base sm:h-8 sm:w-8 sm:text-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => insertChar(char)}>
                       {char}
                     </Button>
                   ))}
@@ -339,11 +345,13 @@ export default function ErrorTrainingPage() {
                     value={answer}
                     onChange={(e) => setAnswer(e.target.value)}
                     placeholder="Escribe la respuesta"
+                    autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off"
+                    enterKeyHint="go"
                     autoFocus
                     className="text-lg py-6"
                   />
                   <div className="flex justify-end">
-                    <Button type="submit" size="lg" disabled={validateMutation.isPending}>
+                    <Button type="submit" size="lg" className="h-12 w-full sm:w-auto" disabled={validateMutation.isPending}>
                       Responder
                     </Button>
                   </div>
@@ -378,7 +386,8 @@ export default function ErrorTrainingPage() {
                             )}
                           </p>
                         </div>
-                        <p className="text-sm text-muted-foreground">Pulsa Enter para volver a escribirla</p>
+                        <Button size="lg" className="w-full h-12" onClick={startRetype}>Volver a escribirla</Button>
+                        <p className="hidden [@media(pointer:fine)]:block text-sm text-muted-foreground text-center">o pulsa Enter</p>
                       </>
                     ) : (
                       <>
@@ -393,9 +402,9 @@ export default function ErrorTrainingPage() {
                           </p>
                         </div>
                         <p className="text-sm font-medium">Vuelve a escribir la respuesta correcta</p>
-                        <div className="flex gap-1 flex-wrap">
+                        <div className="flex gap-2 sm:gap-1 flex-wrap">
                           {FRENCH_CHARS.map((char) => (
-                            <Button key={char} type="button" variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => insertChar(char)}>
+                            <Button key={char} type="button" variant="outline" size="sm" className="h-11 w-11 p-0 text-base sm:h-8 sm:w-8 sm:text-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => insertChar(char)}>
                               {char}
                             </Button>
                           ))}
@@ -406,11 +415,13 @@ export default function ErrorTrainingPage() {
                             value={retypeAnswer}
                             onChange={(e) => setRetypeAnswer(e.target.value)}
                             placeholder="Escribe la respuesta"
+                            autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off"
+                            enterKeyHint="done"
                             autoFocus
                             required
                             className="text-lg py-6"
                           />
-                          <Button type="submit" size="lg" className="w-full">Comprobar</Button>
+                          <Button type="submit" size="lg" className="w-full h-12">Comprobar</Button>
                         </form>
                       </>
                     )}

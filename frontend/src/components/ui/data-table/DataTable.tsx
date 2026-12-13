@@ -60,6 +60,8 @@ interface DataTableProps<TData> {
   renderSubRow?: (row: TData) => React.ReactNode | null;
   /** Default sorting state */
   defaultSorting?: SortingState;
+  /** When provided, below `sm` rows render as stacked items via this function instead of the table */
+  renderMobileRow?: (row: TData) => React.ReactNode;
 }
 
 export function DataTable<TData>({
@@ -82,6 +84,7 @@ export function DataTable<TData>({
   tableId,
   renderSubRow,
   defaultSorting,
+  renderMobileRow,
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>(defaultSorting || []);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -190,8 +193,23 @@ export function DataTable<TData>({
         />
       )}
 
+      {/* Mobile list */}
+      {renderMobileRow && (
+        <div className="sm:hidden border rounded-lg overflow-hidden divide-y divide-border">
+          {loading ? (
+            <div className="h-24 flex items-center justify-center text-muted-foreground text-sm">Cargando...</div>
+          ) : table.getRowModel().rows.length === 0 ? (
+            <div className="h-24 flex items-center justify-center text-muted-foreground text-sm">{emptyMessage}</div>
+          ) : (
+            table.getRowModel().rows.map((row) => (
+              <div key={row.id}>{renderMobileRow(row.original)}</div>
+            ))
+          )}
+        </div>
+      )}
+
       {/* Table */}
-      <div className="border rounded-lg overflow-hidden">
+      <div className={cn("border rounded-lg overflow-hidden", renderMobileRow && "hidden sm:block")}>
           <div className="overflow-x-auto">
             <table className="w-full caption-bottom text-sm">
 

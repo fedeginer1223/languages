@@ -113,7 +113,7 @@ export default function ApiKeysPage() {
   const baseUrl = `${window.location.origin}/api/v1/ext`;
 
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-6">
       <div>
         <h1 className="text-3xl font-bold">API para asistentes</h1>
         <p className="text-muted-foreground mt-1">
