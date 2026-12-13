@@ -10,6 +10,7 @@ import { Input } from '../components/ui/Input';
 import { Badge } from '../components/ui/Badge';
 import { verbSrsApi, verbsApi, type SrsConjugationItem } from '../services/api';
 import { Sparkles } from 'lucide-react';
+import { useTrainingProgress } from '../hooks/useTrainingProgress';
 
 const FRENCH_CHARS = ['à', 'â', 'ç', 'é', 'è', 'ê', 'ë', 'î', 'ï', 'ô', 'ù', 'û', 'œ'];
 
@@ -62,6 +63,20 @@ function normalize(s: string): string {
   return s.toLowerCase().trim().replace(/[.!?,;:]+$/, '');
 }
 
+interface VerbSnapshot {
+  v: 1;
+  selectedVerbId: string;
+  groupIndex: number;
+  correctCount: number;
+  answeredCount: number;
+  totalConjugations: number;
+  roundNumber: number;
+  currentRound: Group[];
+  retryQueue: Group[];
+  masteredIds: string[];
+  groupPhase: 'input' | 'retry-banner';
+}
+
 function groupItems(items: SrsConjugationItem[]): Group[] {
   const map = new Map<string, Group>();
   for (const it of items) {
@@ -99,6 +114,7 @@ export default function VerbSrsTrainingPage() {
 
   const [started, setStarted] = useState(false);
   const [selectedVerbId, setSelectedVerbId] = useState<string | null>(null);
+  const progress = useTrainingProgress<VerbSnapshot>(languageId, 'verbs');
 
   const [groupIndex, setGroupIndex] = useState(0);
   const [rows, setRows] = useState<Record<string, RowState>>({});
@@ -186,7 +202,11 @@ export default function VerbSrsTrainingPage() {
   });
 
   const initialGroups = useMemo(() => (data ? groupItems(data.conjugations) : []), [data]);
-  const totalConjugations = useMemo(() => initialGroups.reduce((n, g) => n + g.items.length, 0), [initialGroups]);
+  const [resumedTotal, setResumedTotal] = useState<number | null>(null);
+  const totalConjugations = useMemo(
+    () => resumedTotal ?? initialGroups.reduce((n, g) => n + g.items.length, 0),
+    [initialGroups, resumedTotal],
+  );
   // Index: verbId::tense → full original group, so retry rounds can rebuild
   // the tense with ALL 6 rows regardless of how many failed in the previous round.
   const initialGroupsByBaseKey = useMemo(() => {
@@ -227,6 +247,58 @@ export default function VerbSrsTrainingPage() {
       if (firstId) inputRefs.current[firstId]?.focus();
     }, 50);
   }, [currentGroup]);
+
+  // Persist the in-progress session on the server (same-day, any device).
+  // Saved at group granularity: a half-typed tense restarts as 'input'.
+  useEffect(() => {
+    if (!started || done || !selectedVerbId || currentRound.length === 0) return;
+    let idx = groupIndex;
+    let phase: 'input' | 'retry-banner' = groupPhase === 'retry-banner' ? 'retry-banner' : 'input';
+    if (groupPhase === 'verified') {
+      if (groupIndex + 1 < currentRound.length) idx = groupIndex + 1;
+      else if (retryQueue.length > 0) phase = 'retry-banner';
+      else return; // about to finish
+    }
+    progress.save({
+      v: 1,
+      selectedVerbId,
+      groupIndex: idx,
+      correctCount,
+      answeredCount,
+      totalConjugations,
+      roundNumber,
+      currentRound,
+      retryQueue,
+      masteredIds: [...sessionMasteredIdsRef.current],
+      groupPhase: phase,
+    });
+  }, [started, done, selectedVerbId, groupIndex, groupPhase, currentRound, retryQueue, roundNumber, correctCount, answeredCount, totalConjugations]);
+
+  // Session finished: drop the saved progress.
+  useEffect(() => { if (done) progress.clear(); }, [done]);
+
+  const resumeProgress = () => {
+    const d = pendingProgress;
+    if (!d) return;
+    sessionMasteredIdsRef.current = new Set(d.masteredIds);
+    setSelectedVerbId(d.selectedVerbId);
+    setCorrectCount(d.correctCount);
+    setAnsweredCount(d.answeredCount);
+    setResumedTotal(d.totalConjugations);
+    if (d.groupPhase === 'retry-banner' && d.retryQueue.length > 0) {
+      // Round was finished: jump straight into the retry round.
+      setCurrentRound(d.retryQueue);
+      setRetryQueue([]);
+      setGroupIndex(0);
+      setRoundNumber(d.roundNumber + 1);
+    } else {
+      setCurrentRound(d.currentRound);
+      setRetryQueue(d.retryQueue);
+      setGroupIndex(d.groupIndex);
+      setRoundNumber(d.roundNumber);
+    }
+    setStarted(true);
+  };
 
   // Detect empty session
   useEffect(() => {
@@ -457,6 +529,9 @@ export default function VerbSrsTrainingPage() {
 
   // ============ Render ============
 
+  const pendingProgress =
+    progress.saved && progress.saved.v === 1 && progress.saved.currentRound?.length > 0 ? progress.saved : null;
+
   if (!started) {
     const verbs = verbList ?? [];
     // Compute per-verb progress and auto-pick the least-mastered verb of the day.
@@ -501,6 +576,15 @@ export default function VerbSrsTrainingPage() {
         </div>
         <Card>
           <CardContent className="pt-8 pb-8 space-y-6">
+            {pendingProgress && (
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 rounded-lg border border-primary/30 bg-primary/5 text-sm">
+                <span>Tienes un repaso a medias: llevas {pendingProgress.answeredCount} de {pendingProgress.totalConjugations}.</span>
+                <span className="flex gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
+                  <Button size="sm" onClick={resumeProgress}>Retomar</Button>
+                  <Button size="sm" variant="outline" onClick={() => progress.clear()}>Empezar de nuevo</Button>
+                </span>
+              </div>
+            )}
             {!todaysVerb ? (
               <div className="text-center space-y-3 py-4">
                 <Sparkles className="w-10 h-10 text-muted-foreground mx-auto" />
@@ -566,7 +650,7 @@ export default function VerbSrsTrainingPage() {
               <Button variant="outline" onClick={() => navigate(`/languages/${languageId}/verbs`)}>Volver</Button>
               <Button onClick={() => {
                 setStarted(false); setGroupIndex(0); setCorrectCount(0); setAnsweredCount(0); setDone(false); setRows({}); setSelectedVerbId(null);
-                setCurrentRound([]); setRetryQueue([]); setRoundNumber(1);
+                setCurrentRound([]); setRetryQueue([]); setRoundNumber(1); setResumedTotal(null);
                 sessionMasteredIdsRef.current = new Set();
               }}>
                 <TimerReset className="w-4 h-4 mr-1" /> Otra sesión

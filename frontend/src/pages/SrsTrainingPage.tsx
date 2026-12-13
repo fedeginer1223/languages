@@ -3,6 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { X, Calendar, Star, FastForward, ChevronDown } from 'lucide-react';
 import { srsApi, topicsApi } from '../services/api';
+import { useTrainingProgress } from '../hooks/useTrainingProgress';
 import type { SrsWord } from '../services/api';
 import { SessionSizeControl, useSessionSize } from '../components/SessionSizeControl';
 import { Button } from '../components/ui/Button';
@@ -30,8 +31,7 @@ const SRS_INTERVAL_DAYS: Record<number, number> = { 1: 3, 2: 7, 3: 15, 4: 30 };
 
 type MarkMode = 'advance' | 'postpone';
 
-// ---- Session persistence (sessionStorage) ----
-const SNAPSHOT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+// ---- Session persistence (server-side, resumable the same day from any device) ----
 interface SrsSnapshot {
   v: 1;
   savedAt: number;
@@ -46,19 +46,10 @@ interface SrsSnapshot {
   todayLearned: number;
   showRetryBanner: boolean;
 }
-function readSnapshot(key: string): SrsSnapshot | null {
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (!raw) return null;
-    const d = JSON.parse(raw) as SrsSnapshot;
-    if (d?.v !== 1 || !Array.isArray(d.allWords) || !Array.isArray(d.learnedIds)) return null;
-    if (Date.now() - d.savedAt > SNAPSHOT_MAX_AGE_MS) return null;
-    if (d.allWords.length === 0 || d.learnedIds.length >= d.allWords.length) return null;
-    return d;
-  } catch { return null; }
-}
-function clearSnapshot(key: string) {
-  try { sessionStorage.removeItem(key); } catch { /* ignore */ }
+function validSnapshot(d: SrsSnapshot | null | undefined): SrsSnapshot | null {
+  if (!d || d.v !== 1 || !Array.isArray(d.allWords) || !Array.isArray(d.learnedIds)) return null;
+  if (d.allWords.length === 0 || d.learnedIds.length >= d.allWords.length) return null;
+  return d;
 }
 
 
@@ -202,8 +193,8 @@ export default function SrsTrainingPage() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [started, setStarted] = useState(false);
-  const snapshotKey = `srs-session:${languageId}:${errorsOnly ? 'errors' : 'vocab'}`;
-  const [pendingSnapshot, setPendingSnapshot] = useState<SrsSnapshot | null>(() => readSnapshot(snapshotKey));
+  const progress = useTrainingProgress<SrsSnapshot>(languageId, errorsOnly ? 'errors' : 'vocab');
+  const pendingSnapshot = validSnapshot(progress.saved);
   // Session-flow state is mirrored in refs that are written synchronously by the
   // setters below, so closures invoked later (setTimeout, key handlers) always
   // read the latest values instead of the render they were created in.
@@ -230,6 +221,7 @@ export default function SrsTrainingPage() {
   const [mcPassedIds, setMcPassedIds] = useState<Set<string>>(new Set());
   const learnedRef = useRef<Set<string>>(new Set());
   const [todayLearned, setTodayLearned] = useState(0);
+  const [previousBlocksLearned, setPreviousBlocksLearned] = useState(0); // words done in earlier blocks of this visit
   const [sessionSize, setSessionSize] = useSessionSize(languageId);
   const [selectionMode, setSelectionMode] = useState<'fifo' | 'lifo' | 'random'>('random');
 
@@ -240,7 +232,7 @@ export default function SrsTrainingPage() {
   const [multipleChoiceOptions, setMultipleChoiceOptions] = useState<string[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
 
-  const { data: dailySession, isLoading, refetch } = useQuery({
+  const { data: dailySession, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['srs-daily', languageId, topicIds, sessionSize, selectionMode, errorsOnly],
     queryFn: () => srsApi.getDailySession(languageId!, topicIds, undefined, selectionMode, errorsOnly, sessionSize),
     enabled: !!languageId,
@@ -312,6 +304,14 @@ export default function SrsTrainingPage() {
     }
   }, [currentWord]);
 
+  // Track in-flight advanceWord calls so the finished screen can wait for them
+  // before refreshing due counts (otherwise the badge reads pre-advance data).
+  const pendingAdvances = useRef<Set<Promise<unknown>>>(new Set());
+  const trackAdvance = (id: string) => {
+    const pr: Promise<unknown> = srsApi.advanceWord(id).catch(() => {}).finally(() => { pendingAdvances.current.delete(pr); });
+    pendingAdvances.current.add(pr);
+  };
+
   const handleWrittenSubmit = (e: React.FormEvent) => {
     e.preventDefault(); if (!currentWord) return;
     const correct = normAnswer(answer) === normAnswer(currentWord.term);
@@ -320,7 +320,7 @@ export default function SrsTrainingPage() {
       setResult({ correct: true, expectedAnswer: currentWord.term });
       learnedRef.current = new Set(learnedRef.current).add(currentWord.id);
       setTodayLearned(learnedRef.current.size);
-      srsApi.advanceWord(currentWord.id).catch(() => {});
+      trackAdvance(currentWord.id);
       scheduleAdvance();
     } else {
       setResult({ correct: false, expectedAnswer: currentWord.term, userAnswer: answer });
@@ -339,7 +339,7 @@ export default function SrsTrainingPage() {
     // Remove from failed (won't be retried)
     setFailedInRound(failedInRoundRef.current.filter(w => w.id !== currentWord.id));
     // Advance SRS level
-    srsApi.advanceWord(currentWord.id).catch(() => {});
+    trackAdvance(currentWord.id);
     scheduleAdvance();
   };
 
@@ -399,14 +399,22 @@ export default function SrsTrainingPage() {
     if (allWordsRef.current.some(w => !learnedRef.current.has(w.id))) loadNextBatch();
   }, [started, showRetryBanner, currentWord, result, roundQueue, currentIndex, allWords, todayLearned]);
 
-  // Refresh sidebar badges + re-fetch daily session (so the "completed" screen
-  // can show how many due words still remain today — safety net for the case
-  // where the user closed a session early and left reviews unadvanced).
+  // When the block ends: refresh badges and re-fetch the daily session, and hold
+  // a loading state until the fresh data arrives so "quedan X" is never stale.
+  const finished = isAllDone || noMoreBatches;
+  const [refreshed, setRefreshed] = useState(false);
   useEffect(() => {
-    if (!(isAllDone || noMoreBatches) || !languageId) return;
-    queryClient.invalidateQueries({ queryKey: ['due-counts', languageId] });
-    refetch();
-  }, [isAllDone, noMoreBatches, languageId, queryClient, refetch]);
+    if (!finished || !languageId) { setRefreshed(false); return; }
+    let cancelled = false;
+    setRefreshed(false);
+    Promise.allSettled([...pendingAdvances.current]).then(async () => {
+      if (cancelled) return;
+      queryClient.invalidateQueries({ queryKey: ['due-counts', languageId] });
+      await refetch().catch(() => {});
+      if (!cancelled) setRefreshed(true);
+    });
+    return () => { cancelled = true; };
+  }, [finished, languageId, queryClient, refetch]);
 
   // Persist the session so it survives remounts (Fast Refresh) and reloads.
   useEffect(() => {
@@ -426,15 +434,15 @@ export default function SrsTrainingPage() {
         todayLearned,
         showRetryBanner,
       };
-      try { sessionStorage.setItem(snapshotKey, JSON.stringify(snap)); } catch { /* ignore */ }
+      progress.save(snap);
     }, 150);
     return () => clearTimeout(t);
-  }, [started, isAllDone, noMoreBatches, snapshotKey, allWords, currentBatch, phase, roundQueue, currentIndex, failedInRound, mcPassedIds, todayLearned, showRetryBanner]);
+  }, [started, isAllDone, noMoreBatches, allWords, currentBatch, phase, roundQueue, currentIndex, failedInRound, mcPassedIds, todayLearned, showRetryBanner]);
 
   // Session finished: drop the snapshot.
   useEffect(() => {
-    if (isAllDone || noMoreBatches) clearSnapshot(snapshotKey);
-  }, [isAllDone, noMoreBatches, snapshotKey]);
+    if (isAllDone || noMoreBatches) progress.clear();
+  }, [isAllDone, noMoreBatches]);
 
   const resumeSnapshot = () => {
     const d = pendingSnapshot;
@@ -453,11 +461,10 @@ export default function SrsTrainingPage() {
     setTodayLearned(d.todayLearned);
     setShowRetryBanner(d.showRetryBanner);
     setResult(null); setAnswer(''); setIsRetyping(false); setRetypeAnswer('');
-    setPendingSnapshot(null);
     setStarted(true);
   };
 
-  const discardSnapshot = () => { clearSnapshot(snapshotKey); setPendingSnapshot(null); };
+  const discardSnapshot = () => { progress.clear(); };
 
   /** Reset all session state and start a fresh round with whatever due words
    *  remain according to the latest fetched session. Used from the finished
@@ -466,6 +473,7 @@ export default function SrsTrainingPage() {
   const continueWithRemaining = () => {
     if (!dailySession || dailySession.words.length === 0) return;
     const words = [...dailySession.words];
+    setPreviousBlocksLearned((n) => n + todayLearned);
     learnedRef.current = new Set();
     setTodayLearned(0);
     setAllWords(words);
@@ -497,11 +505,11 @@ export default function SrsTrainingPage() {
               <h2 className="text-2xl font-bold">{errorsOnly ? 'Repaso de errores' : 'Repaso diario'}</h2>
             </div>
             {pendingSnapshot && (
-              <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-primary/30 bg-primary/5 text-sm">
-                <span>Tienes una sesión a medias ({pendingSnapshot.learnedIds.length}/{pendingSnapshot.allWords.length}).</span>
-                <span className="flex gap-2">
-                  <Button size="sm" onClick={resumeSnapshot}>Reanudar</Button>
-                  <Button size="sm" variant="outline" onClick={discardSnapshot}>Descartar</Button>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 rounded-lg border border-primary/30 bg-primary/5 text-sm">
+                <span>Tienes un repaso a medias: llevas {new Set([...pendingSnapshot.learnedIds, ...(pendingSnapshot.mcPassedIds ?? [])]).size} de {pendingSnapshot.allWords.length}.</span>
+                <span className="flex gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
+                  <Button size="sm" onClick={resumeSnapshot}>Retomar</Button>
+                  <Button size="sm" variant="outline" onClick={discardSnapshot}>Empezar de nuevo</Button>
                 </span>
               </div>
             )}
@@ -644,37 +652,43 @@ export default function SrsTrainingPage() {
   }
 
   // Finished
-  if (isAllDone || noMoreBatches) {
+  if (finished) {
+    if (!refreshed || isFetching) {
+      return (
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <div className="text-muted-foreground">Comprobando lo que queda para hoy…</div>
+        </div>
+      );
+    }
     const stillDue = dailySession?.summary.reviewCount ?? 0;
     const tomorrowCount = dailySession?.summary.tomorrowCount;
+    if (stillDue > 0) {
+      return (
+        <div className="min-h-screen bg-background flex items-center justify-center p-6">
+          <Card className="max-w-2xl w-full"><CardContent className="pt-12 pb-12 text-center">
+            <h2 className="text-3xl font-bold mb-4">Bloque terminado</h2>
+            <p className="text-xl text-muted-foreground mb-8">
+              Llevas {previousBlocksLearned + todayLearned} repasada{previousBlocksLearned + todayLearned !== 1 ? 's' : ''} · quedan {stillDue} para hoy
+            </p>
+            <div className="flex gap-3 justify-center">
+              <Button size="lg" onClick={continueWithRemaining}>Seguir</Button>
+              <Button variant="outline" size="lg" onClick={() => navigate(-1)}>Dejar para luego</Button>
+            </div>
+          </CardContent></Card>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-6">
         <Card className="max-w-2xl w-full"><CardContent className="pt-12 pb-12 text-center">
           <Star className="w-16 h-16 mx-auto mb-4 text-yellow-500" />
-          <h2 className="text-3xl font-bold mb-4">¡Repaso completado!</h2>
-          <p className="text-xl text-muted-foreground mb-4">{todayLearned} palabras repasadas hoy</p>
+          <h2 className="text-3xl font-bold mb-4">¡Repaso del día completado!</h2>
+          <p className="text-xl text-muted-foreground mb-4">{previousBlocksLearned + todayLearned} palabras repasadas</p>
           {tomorrowCount !== undefined && (
             <p className="text-sm text-muted-foreground mb-4">Mañana te esperan {tomorrowCount} repasos</p>
           )}
-          {stillDue > 0 && (
-            <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-lg text-left">
-              <p className="text-sm text-amber-900 font-medium">
-                Aún hay {stillDue} palabra{stillDue !== 1 ? 's' : ''} de repaso pendiente{stillDue !== 1 ? 's' : ''} para hoy.
-              </p>
-              <p className="text-xs text-amber-700 mt-1">
-                Termina el día en 0 pendientes para que el SRS avance correctamente.
-              </p>
-            </div>
-          )}
           <div className="flex gap-3 justify-center">
-            {stillDue > 0 && (
-              <Button size="lg" onClick={continueWithRemaining}>
-                Continuar ({stillDue})
-              </Button>
-            )}
-            <Button variant={stillDue > 0 ? 'outline' : 'default'} size="lg" onClick={() => { clearSnapshot(snapshotKey); navigate(-1); }}>
-              Volver
-            </Button>
+            <Button size="lg" onClick={() => navigate(-1)}>Volver</Button>
           </div>
         </CardContent></Card>
       </div>

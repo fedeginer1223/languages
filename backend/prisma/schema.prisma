@@ -26,6 +26,7 @@ model Language {
   grammarItems     GrammarItem[]
   trainingSessions TrainingSession[]
   books            Book[]
+  trainingProgress TrainingProgress[]
 
   @@unique([userId, code])
   @@index([userId])
@@ -454,6 +455,7 @@ model User {
   lastLoginAt  DateTime?
   languages    Language[]
   apiKeys      ApiKey[]
+  trainingProgress TrainingProgress[]
   @@map("users")
 }
 
@@ -470,4 +472,23 @@ model ApiKey {
 
   @@index([userId])
   @@map("api_keys")
+}
+
+// In-progress training session, resumable the same day from any device.
+model TrainingProgress {
+  id         String   @id @default(uuid())
+  userId     String
+  languageId String
+  kind       String // 'vocab' | 'verbs' | 'structures'
+  day        String // YYYY-MM-DD (Europe/Madrid)
+  state      Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+
+  @@unique([languageId, kind])
+  @@index([userId])
+  @@map("training_progress")
 }

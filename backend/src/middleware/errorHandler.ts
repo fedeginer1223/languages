@@ -9,6 +9,10 @@ export function errorHandler(
 ) {
   console.error('Error:', err);
 
+  if ((err as any).type === 'entity.too.large' || (err as any).status === 413) {
+    return res.status(413).json({ error: 'Payload too large' });
+  }
+
   if (err instanceof ZodError) {
     return res.status(400).json({
       error: 'Validation error',

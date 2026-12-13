@@ -54,6 +54,19 @@ export interface DueCounts {
   structures: number;
 }
 
+export type TrainingProgressKind = 'vocab' | 'errors' | 'verbs' | 'structures';
+
+export const trainingProgressApi = {
+  get: <T,>(languageId: string, kind: TrainingProgressKind) =>
+    api
+      .get<{ state: T; updatedAt: string } | null>(`/languages/${languageId}/training-progress/${kind}`)
+      .then((res) => res.data),
+  save: (languageId: string, kind: TrainingProgressKind, state: unknown) =>
+    api.put(`/languages/${languageId}/training-progress/${kind}`, { state }).then((res) => res.data),
+  clear: (languageId: string, kind: TrainingProgressKind) =>
+    api.delete(`/languages/${languageId}/training-progress/${kind}`).then((res) => res.data),
+};
+
 export const languagesApi = {
   getAll: () => api.get<Language[]>('/languages').then((res) => res.data),
   getById: (id: string) => api.get<Language>(`/languages/${id}`).then((res) => res.data),

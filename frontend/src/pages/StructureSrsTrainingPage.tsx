@@ -8,6 +8,7 @@ import { Card, CardContent } from '../components/ui/Card';
 import { Input } from '../components/ui/Input';
 import { Badge } from '../components/ui/Badge';
 import type { JudgeExampleResult } from '../types';
+import { useTrainingProgress } from '../hooks/useTrainingProgress';
 import { structuresApi, type StructureSessionItem, type StructureExample } from '../services/api';
 
 type Phase = 'pre' | 'input' | 'judging' | 'result-correct' | 'retype' | 'retry-banner' | 'done';
@@ -87,10 +88,30 @@ function pickLeastMasteredExample(structure: StructureSessionItem): StructureExa
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
+interface StructureSnapshot {
+  v: 1;
+  items: StructureSessionItem[];
+  structureIdx: number;
+  retryQueue: StructureSessionItem[];
+  roundNumber: number;
+  seenIds: string[];
+  sessionTotal: number;
+  completedStructures: number;
+  advancedStructures: number;
+  correctExamples: number;
+  wrongExamples: number;
+  almostExamples: number;
+  phase: 'input' | 'retry-banner';
+}
+
 export default function StructureSrsTrainingPage() {
   const { languageId } = useParams<{ languageId: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
+  const progress = useTrainingProgress<StructureSnapshot>(languageId, 'structures');
+  const [resumedSession, setResumedSession] = useState(false);
+  const [sessionTotal, setSessionTotal] = useState(0);
 
   // Pre-start config
   const [started, setStarted] = useState(false);
@@ -137,12 +158,12 @@ export default function StructureSrsTrainingPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['structure-daily', languageId, sessionSize, selectionMode, started, sessionId],
     queryFn: () => structuresApi.getDaily(languageId!, undefined, selectionMode, sessionSize),
-    enabled: started && !!languageId,
+    enabled: started && !resumedSession && !!languageId,
     refetchOnWindowFocus: false,
   });
 
   // Preview of the next session (pre-start composition line and finished-screen counters).
-  const { data: preview } = useQuery({
+  const { data: preview, isFetching: previewFetching } = useQuery({
     queryKey: ['structure-daily-preview', languageId, sessionSize, selectionMode],
     queryFn: () => structuresApi.getDaily(languageId!, undefined, selectionMode, sessionSize),
     enabled: (!started || phase === 'done') && !!languageId,
@@ -156,6 +177,7 @@ export default function StructureSrsTrainingPage() {
     if (data && started && items.length === 0) {
       const usable = data.structures.filter((s) => s.examples.some((e) => (e.spanish ?? '').trim().length > 0));
       setItems(usable);
+      setSessionTotal(usable.length);
       setPhase(usable.length > 0 ? 'input' : 'done');
     }
   }, [data, started, items.length]);
@@ -172,6 +194,57 @@ export default function StructureSrsTrainingPage() {
     shownAtRef.current = Date.now();
     setPhase('input');
   }, [currentStructure?.id, roundNumber]);
+
+  // Persist the in-progress session on the server (same-day, any device).
+  useEffect(() => {
+    if (!started || items.length === 0 || phase === 'pre' || phase === 'done') return;
+    let idx = structureIdx;
+    let snapPhase: 'input' | 'retry-banner' = phase === 'retry-banner' ? 'retry-banner' : 'input';
+    if (phase === 'result-correct') {
+      if (structureIdx + 1 < items.length) idx = structureIdx + 1;
+      else if (retryQueue.length > 0) snapPhase = 'retry-banner';
+      else return; // about to finish
+    }
+    progress.save({
+      v: 1, items, structureIdx: idx, retryQueue, roundNumber,
+      seenIds: [...seenIdsRef.current], sessionTotal,
+      completedStructures, advancedStructures, correctExamples, wrongExamples, almostExamples,
+      phase: snapPhase,
+    });
+  }, [started, phase, items, structureIdx, retryQueue, roundNumber, sessionTotal,
+    completedStructures, advancedStructures, correctExamples, wrongExamples, almostExamples]);
+
+  // Session finished: drop the saved progress.
+  useEffect(() => { if (phase === 'done') progress.clear(); }, [phase]);
+
+  const pendingProgress =
+    progress.saved && progress.saved.v === 1 && progress.saved.items?.length > 0 ? progress.saved : null;
+
+  const resumeProgress = () => {
+    const d = pendingProgress;
+    if (!d) return;
+    seenIdsRef.current = new Set(d.seenIds);
+    setCompletedStructures(d.completedStructures);
+    setAdvancedStructures(d.advancedStructures);
+    setCorrectExamples(d.correctExamples);
+    setWrongExamples(d.wrongExamples);
+    setAlmostExamples(d.almostExamples);
+    setSessionTotal(d.sessionTotal);
+    if (d.phase === 'retry-banner' && d.retryQueue.length > 0) {
+      setItems(d.retryQueue);
+      setRetryQueue([]);
+      setStructureIdx(0);
+      setRoundNumber(d.roundNumber + 1);
+    } else {
+      setItems(d.items);
+      setRetryQueue(d.retryQueue);
+      setStructureIdx(d.structureIdx);
+      setRoundNumber(d.roundNumber);
+    }
+    setPhase('input');
+    setResumedSession(true);
+    setStarted(true);
+  };
 
   // Focus management
   useEffect(() => {
@@ -343,6 +416,9 @@ export default function StructureSrsTrainingPage() {
           selectionMode={selectionMode}
           setSelectionMode={setSelectionMode}
           onStart={() => { setSessionId(Date.now()); setStarted(true); }}
+          pending={pendingProgress ? { done: pendingProgress.completedStructures, total: pendingProgress.sessionTotal } : null}
+          onResume={resumeProgress}
+          onDiscard={() => progress.clear()}
         />
       </div>
     );
@@ -354,7 +430,7 @@ export default function StructureSrsTrainingPage() {
 
   if (phase === 'done') {
     const ps = preview?.summary;
-    const stillDue = ps?.reviewCount ?? 0;
+    const stillDue = previewFetching ? 0 : (ps?.reviewCount ?? 0);
     return (
       <div className="p-8 max-w-2xl mx-auto">
         <Card>
@@ -376,7 +452,7 @@ export default function StructureSrsTrainingPage() {
             <div className="flex gap-3 justify-center pt-2">
               <Button variant="outline" onClick={() => navigate(`/languages/${languageId}/structures`)}>Volver</Button>
               <Button onClick={() => {
-                setStarted(false); setItems([]); setStructureIdx(0);
+                setStarted(false); setItems([]); setStructureIdx(0); setResumedSession(false); setSessionTotal(0);
                 setRetryQueue([]); setRoundNumber(1);
                 seenIdsRef.current = new Set();
                 setCurrentExample(null);
@@ -619,7 +695,7 @@ export default function StructureSrsTrainingPage() {
 // ============ Subcomponents ============
 
 function PreStart({
-  sessionSize, setSessionSize, summary, selectionMode, setSelectionMode, onStart,
+  sessionSize, setSessionSize, summary, selectionMode, setSelectionMode, onStart, pending, onResume, onDiscard,
 }: {
   sessionSize: number;
   setSessionSize: (n: number) => void;
@@ -627,10 +703,22 @@ function PreStart({
   selectionMode: 'fifo' | 'lifo' | 'random';
   setSelectionMode: (m: 'fifo' | 'lifo' | 'random') => void;
   onStart: () => void;
+  pending: { done: number; total: number } | null;
+  onResume: () => void;
+  onDiscard: () => void;
 }) {
   return (
     <Card>
       <CardContent className="pt-6 pb-6 space-y-6">
+        {pending && (
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 rounded-lg border border-primary/30 bg-primary/5 text-sm">
+            <span>Tienes un repaso a medias: llevas {pending.done} de {pending.total}.</span>
+            <span className="flex gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
+              <Button size="sm" onClick={onResume}>Retomar</Button>
+              <Button size="sm" variant="outline" onClick={onDiscard}>Empezar de nuevo</Button>
+            </span>
+          </div>
+        )}
         <div className="space-y-1">
           <h2 className="text-xl font-semibold">Configura la sesión</h2>
           <p className="text-sm text-muted-foreground">
