@@ -9,7 +9,7 @@ import { prisma } from '../src/utils/prisma';
 async function main() {
   const file = process.argv[2];
   if (!file) throw new Error('Usage: restoreRebalance.ts <backupFile>');
-  const m = path.basename(file).match(/^rebalance-(vocab|structures)-/);
+  const m = path.basename(file).match(/^rebalance-(vocab|structures|verbs)-/);
   if (!m) throw new Error('Cannot detect module from filename');
   const module = m[1];
   const rows: { id: string; nextReviewAt: string }[] = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -17,6 +17,7 @@ async function main() {
     await prisma.$transaction(rows.slice(i, i + 100).map((r) => {
       const at = new Date(r.nextReviewAt);
       if (module === 'vocab') return prisma.word.update({ where: { id: r.id }, data: { nextReviewAt: at } });
+      if (module === 'verbs') return prisma.verbConjugation.update({ where: { id: r.id }, data: { nextReviewAt: at } });
       return prisma.structure.update({ where: { id: r.id }, data: { nextReviewAt: at } });
     }));
   }

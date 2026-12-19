@@ -2,6 +2,7 @@ import { scheduleNext } from '../utils/srsSchedule';
 import { prisma } from '../utils/prisma';
 import { calculateWeightedScore } from '../utils/validation';
 import { structureAiService } from './structureAiService';
+import { MODULE_DAILY_CAPS } from './srsBacklogService';
 import { composeSession, clampSessionSize, DEFAULT_SESSION_SIZE } from '../utils/sessionComposer';
 
 const SRS_INTERVALS: Record<number, number> = { 0: 0, 1: 3, 2: 7, 3: 15, 4: 30 };
@@ -53,7 +54,8 @@ export const structureSrsService = {
     const todayEnd = endOfDay(now);
     // sessionSize wins; legacy newCount alone keeps the old "all reviews + N new" behaviour.
     const legacy = sessionSize === undefined && newCount !== undefined;
-    const size = clampSessionSize(sessionSize ?? DEFAULT_SESSION_SIZE);
+    // Structures are intense: a session never exceeds the daily cap (reviews first, new fill the rest).
+    const size = Math.min(clampSessionSize(sessionSize ?? DEFAULT_SESSION_SIZE), MODULE_DAILY_CAPS.structures.max);
     const candidateCount = legacy ? newCount! : size;
 
     // Overdue items are NOT penalized (user decision 2026-10-11): they stay due with the 'atrasada' label until trained.
@@ -121,7 +123,7 @@ export const structureSrsService = {
     // Compose the session (priority order is applied BEFORE trimming).
     const composed = legacy
       ? { reviews: reviewStructures, newItems: newStructures, remainingReviews: 0, remainingNew: 0 }
-      : composeSession({ reviews: reviewStructures, newItems: newStructures, sessionSize: size });
+      : composeSession({ reviews: reviewStructures, newItems: newStructures, sessionSize: size, newRatio: 0 });
     const sessionReviews = composed.reviews;
     newStructures = composed.newItems;
 

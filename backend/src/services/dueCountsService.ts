@@ -22,7 +22,7 @@ export const dueCountsService = {
     // Keep the daily backlog sane before counting (once per day per language).
     try {
       const report = await srsBacklogService.rebalanceIfNeeded(languageId);
-      const moved = report.vocab.moved + report.structures.moved;
+      const moved = report.vocab.moved + report.structures.moved + report.verbs.moved;
       if (moved > 0) console.log('[srs-rebalance]', languageId, JSON.stringify(report));
     } catch (err) {
       console.error('[srs-rebalance] failed:', err);

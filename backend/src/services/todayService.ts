@@ -1,7 +1,7 @@
 import { prisma } from '../utils/prisma';
 import { addDays } from '../utils/srsSchedule';
 import { composeSession, DEFAULT_SESSION_SIZE } from '../utils/sessionComposer';
-import { srsBacklogService } from './srsBacklogService';
+import { srsBacklogService, MODULE_DAILY_CAPS } from './srsBacklogService';
 import type { TodayResponse, TodayModuleStats } from '../types';
 
 const MAX_SRS_LEVEL = 6;
@@ -13,11 +13,12 @@ function dayKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function compose(dueToday: number, newAvailable: number, sessionSize: number) {
+function compose(dueToday: number, newAvailable: number, sessionSize: number, structures = false) {
   const c = composeSession({
     reviews: Array.from({ length: dueToday }, (_, i) => i),
     newItems: Array.from({ length: newAvailable }, (_, i) => i),
-    sessionSize,
+    sessionSize: structures ? Math.min(sessionSize, MODULE_DAILY_CAPS.structures.max) : sessionSize,
+    ...(structures ? { newRatio: 0 } : {}),
   });
   return { reviewsInSession: c.reviews.length, newInSession: c.newItems.length, remainingReviews: c.remainingReviews };
 }
@@ -79,8 +80,8 @@ export const todayService = {
     ]);
 
     const mod = (dueToday: number, overdue: number, newAvailable: number, tomorrow: number,
-      mastered: number, inProgress: number, total: number): TodayModuleStats => ({
-      dueToday, overdue, newAvailable, ...compose(dueToday, newAvailable, sessionSize),
+      mastered: number, inProgress: number, total: number, structures = false): TodayModuleStats => ({
+      dueToday, overdue, newAvailable, ...compose(dueToday, newAvailable, sessionSize, structures),
       tomorrow, mastered, inProgress, total,
     });
 
@@ -115,7 +116,7 @@ export const todayService = {
       sessionSize,
       modules: {
         vocabulary: mod(vDue, vOverdue, vNew, vTomorrow, vMastered, vInProgress, vTotal),
-        structures: mod(sDue, sOverdue, sNew, sTomorrow, sMastered, sInProgress, sTotal),
+        structures: mod(sDue, sOverdue, sNew, sTomorrow, sMastered, sInProgress, sTotal, true),
         verbs: { verbsDue, verbsNeverTrained, conjugationsDue, tomorrowVerbs, totalVerbs: verbs.length },
       },
       streak: { days: streak, trainedToday, lastTrainedAt: lastMs > 0 ? new Date(lastMs).toISOString() : null },
