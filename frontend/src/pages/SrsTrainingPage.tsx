@@ -44,6 +44,7 @@ interface SrsSnapshot {
   learnedIds: string[];
   mcPassedIds: string[];
   todayLearned: number;
+  previousBlocksLearned?: number;
   showRetryBanner: boolean;
 }
 function validSnapshot(d: SrsSnapshot | null | undefined): SrsSnapshot | null {
@@ -412,8 +413,16 @@ export default function SrsTrainingPage() {
     Promise.allSettled([...pendingAdvances.current]).then(async () => {
       if (cancelled) return;
       queryClient.invalidateQueries({ queryKey: ['due-counts', languageId] });
-      await refetch().catch(() => {});
-      if (!cancelled) setRefreshed(true);
+      const res = await refetch().catch(() => null);
+      if (cancelled) return;
+      // Words still due: keep going automatically, no intermediate screen.
+      const next = res?.data;
+      if (next && next.summary.reviewCount > 0 && next.words.length > 0) {
+        const prevIds = new Set(allWordsRef.current.map(w => w.id));
+        const sameAsBefore = next.words.every(w => prevIds.has(w.id));
+        if (!sameAsBefore) { continueWithRemaining(next.words); return; }
+      }
+      setRefreshed(true);
     });
     return () => { cancelled = true; };
   }, [finished, languageId, queryClient, refetch]);
@@ -434,12 +443,13 @@ export default function SrsTrainingPage() {
         learnedIds: [...learnedRef.current],
         mcPassedIds: [...mcPassedIds],
         todayLearned,
+        previousBlocksLearned,
         showRetryBanner,
       };
       progress.save(snap);
     }, 150);
     return () => clearTimeout(t);
-  }, [started, isAllDone, noMoreBatches, allWords, currentBatch, phase, roundQueue, currentIndex, failedInRound, mcPassedIds, todayLearned, showRetryBanner]);
+  }, [started, isAllDone, noMoreBatches, allWords, currentBatch, phase, roundQueue, currentIndex, failedInRound, mcPassedIds, todayLearned, previousBlocksLearned, showRetryBanner]);
 
   // Session finished: drop the snapshot.
   useEffect(() => {
@@ -461,6 +471,7 @@ export default function SrsTrainingPage() {
     setFailedInRound(pick(d.failedIds));
     setMcPassedIds(new Set(d.mcPassedIds));
     setTodayLearned(d.todayLearned);
+    setPreviousBlocksLearned(d.previousBlocksLearned ?? 0);
     setShowRetryBanner(d.showRetryBanner);
     setResult(null); setAnswer(''); setIsRetyping(false); setRetypeAnswer('');
     setStarted(true);
@@ -472,9 +483,9 @@ export default function SrsTrainingPage() {
    *  remain according to the latest fetched session. Used from the finished
    *  screen when the user wants to close out today's queue without going back
    *  to the pre-start. */
-  const continueWithRemaining = () => {
-    if (!dailySession || dailySession.words.length === 0) return;
-    const words = [...dailySession.words];
+  const continueWithRemaining = (fresh: SrsWord[]) => {
+    if (fresh.length === 0) return;
+    const words = [...fresh];
     setPreviousBlocksLearned((n) => n + todayLearned);
     learnedRef.current = new Set();
     setTodayLearned(0);
@@ -668,13 +679,12 @@ export default function SrsTrainingPage() {
       return (
         <div className="min-h-screen bg-background flex items-center justify-center p-6">
           <Card className="max-w-2xl w-full"><CardContent className="pt-12 pb-12 text-center">
-            <h2 className="text-3xl font-bold mb-4">Bloque terminado</h2>
+            <h2 className="text-3xl font-bold mb-4">Repaso terminado</h2>
             <p className="text-xl text-muted-foreground mb-8">
-              Llevas {previousBlocksLearned + todayLearned} repasada{previousBlocksLearned + todayLearned !== 1 ? 's' : ''} · quedan {stillDue} para hoy
+              Llevas {previousBlocksLearned + todayLearned} repasada{previousBlocksLearned + todayLearned !== 1 ? 's' : ''} · quedan {stillDue} palabra{stillDue !== 1 ? 's' : ''} que no entran en este filtro
             </p>
             <div className="flex gap-3 justify-center">
-              <Button size="lg" onClick={continueWithRemaining}>Seguir</Button>
-              <Button variant="outline" size="lg" onClick={() => navigate(-1)}>Dejar para luego</Button>
+              <Button size="lg" onClick={() => navigate(-1)}>Volver</Button>
             </div>
           </CardContent></Card>
         </div>
