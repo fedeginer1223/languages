@@ -47,8 +47,10 @@ function LanguageNode({
   const { data: due } = useQuery({
     queryKey: ['due-counts', lang.id],
     queryFn: () => languagesApi.getDueCounts(lang.id),
-    staleTime: 60_000,
-    refetchOnWindowFocus: true,
+    staleTime: 10_000,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: 'always',
+    refetchInterval: 60_000,
   });
 
   const sections = [

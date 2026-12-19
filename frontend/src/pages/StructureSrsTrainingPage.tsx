@@ -255,7 +255,7 @@ export default function StructureSrsTrainingPage() {
   // Refresh sidebar badges when the session ends.
   useEffect(() => {
     if (phase !== 'done' || !languageId) return;
-    queryClient.invalidateQueries({ queryKey: ['due-counts', languageId] });
+    queryClient.invalidateQueries({ queryKey: ['due-counts', languageId], refetchType: 'all' });
     queryClient.invalidateQueries({ queryKey: ['structures', languageId] });
     queryClient.invalidateQueries({ queryKey: ['structure-daily-preview'] });
   }, [phase, languageId, queryClient]);

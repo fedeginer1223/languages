@@ -412,7 +412,7 @@ export default function SrsTrainingPage() {
     setRefreshed(false);
     Promise.allSettled([...pendingAdvances.current]).then(async () => {
       if (cancelled) return;
-      queryClient.invalidateQueries({ queryKey: ['due-counts', languageId] });
+      queryClient.invalidateQueries({ queryKey: ['due-counts', languageId], refetchType: 'all' });
       const res = await refetch().catch(() => null);
       if (cancelled) return;
       // Words still due: keep going automatically, no intermediate screen.

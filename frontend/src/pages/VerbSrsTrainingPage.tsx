@@ -308,7 +308,7 @@ export default function VerbSrsTrainingPage() {
   // Refresh sidebar badges when a session finishes.
   useEffect(() => {
     if (!done || !languageId) return;
-    queryClient.invalidateQueries({ queryKey: ['due-counts', languageId] });
+    queryClient.invalidateQueries({ queryKey: ['due-counts', languageId], refetchType: 'all' });
     queryClient.invalidateQueries({ queryKey: ['verbs-with-progress', languageId] });
   }, [done, languageId, queryClient]);
 
