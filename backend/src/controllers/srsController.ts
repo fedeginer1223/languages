@@ -25,7 +25,7 @@ export const srsController = {
       const newWordCount = req.query.newWordCount ? parseInt(req.query.newWordCount as string) : undefined;
       const selectionMode = (req.query.selectionMode as 'fifo' | 'lifo' | 'random') || undefined;
       const errorsOnly = req.query.errorsOnly === 'true';
-      const result = await srsService.getDailyGlobal(languageId, topicIds, newWordCount, selectionMode, errorsOnly, parseSessionSize(req.query.sessionSize));
+      const result = await srsService.getDailyGlobal(languageId, topicIds, newWordCount, selectionMode, errorsOnly, parseSessionSize(req.query.sessionSize), req.query.reviewsOnly === '1' || req.query.reviewsOnly === 'true');
       res.json(result);
     } catch (error) {
       next(error);

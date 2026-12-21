@@ -99,7 +99,7 @@ export const srsService = {
   /**
    * Get today's SRS words globally for a language (using Word table directly)
    */
-  async getDailyGlobal(languageId: string, topicIds?: string[], newWordCount?: number, selectionMode?: 'fifo' | 'lifo' | 'random', errorsOnly?: boolean, sessionSize?: number) {
+  async getDailyGlobal(languageId: string, topicIds?: string[], newWordCount?: number, selectionMode?: 'fifo' | 'lifo' | 'random', errorsOnly?: boolean, sessionSize?: number, reviewsOnly?: boolean) {
     const now = new Date();
     const todayStart = startOfDay(now);
     const todayEnd = endOfDay(now);
@@ -202,6 +202,9 @@ export const srsService = {
       }
       newWords = newWords.slice(0, requestedNewCount);
     }
+
+    // reviewsOnly: auto-continued blocks hold only the remaining due reviews, no new words.
+    if (reviewsOnly) newWords = [];
 
     const composed = legacy
       ? { reviews: reviewWords, newItems: newWords, remainingReviews: 0, remainingNew: 0 }
@@ -316,7 +319,7 @@ export const srsService = {
         reviewsInSession: sessionReviews.length,
         newInSession: newWords.length,
         remainingReviews: reviewWords.length - sessionReviews.length,
-        remainingNew: Math.max(0, pending - newWords.length),
+        remainingNew: reviewsOnly ? pending : Math.max(0, pending - newWords.length),
         tomorrowCount,
       },
     };

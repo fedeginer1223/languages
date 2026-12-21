@@ -245,7 +245,7 @@ export interface SrsWord extends Word {
 export const srsApi = {
   getMultipleChoiceOptions: (wordId: string) =>
     api.get<{ options: string[]; correctAnswer: string }>(`/srs/multiple-choice/${wordId}`).then((res) => res.data),
-  getDailySession: (languageId: string, topicIds?: string[], newWordCount?: number, selectionMode?: string, errorsOnly?: boolean, sessionSize?: number) =>
+  getDailySession: (languageId: string, topicIds?: string[], newWordCount?: number, selectionMode?: string, errorsOnly?: boolean, sessionSize?: number, reviewsOnly?: boolean) =>
     api.get(`/srs/${languageId}/daily`, {
       params: {
         ...(topicIds ? { topicIds: topicIds.join(',') } : {}),
@@ -253,6 +253,7 @@ export const srsApi = {
         ...(selectionMode ? { selectionMode } : {}),
         ...(errorsOnly ? { errorsOnly: 'true' } : {}),
         ...(sessionSize !== undefined ? { sessionSize } : {}),
+        ...(reviewsOnly ? { reviewsOnly: '1' } : {}),
       },
     }).then((res) => res.data as {
       words: SrsWord[];

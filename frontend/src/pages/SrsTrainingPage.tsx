@@ -413,15 +413,18 @@ export default function SrsTrainingPage() {
     Promise.allSettled([...pendingAdvances.current]).then(async () => {
       if (cancelled) return;
       queryClient.invalidateQueries({ queryKey: ['due-counts', languageId], refetchType: 'all' });
-      const res = await refetch().catch(() => null);
+      // Continuation blocks hold ONLY the remaining due reviews (never new words).
+      const res = await srsApi.getDailySession(languageId, topicIds, undefined, selectionMode, errorsOnly, sessionSize, true).catch(() => null);
       if (cancelled) return;
-      // Words still due: keep going automatically, no intermediate screen.
-      const next = res?.data;
-      if (next && next.summary.reviewCount > 0 && next.words.length > 0) {
+      const nextWords = res ? res.words.filter(w => w.label !== 'nueva') : [];
+      if (res && res.summary.reviewCount > 0 && nextWords.length > 0) {
         const prevIds = new Set(allWordsRef.current.map(w => w.id));
-        const sameAsBefore = next.words.every(w => prevIds.has(w.id));
-        if (!sameAsBefore) { continueWithRemaining(next.words); return; }
+        const sameAsBefore = nextWords.every(w => prevIds.has(w.id));
+        if (!sameAsBefore) { continueWithRemaining(nextWords); return; }
       }
+      // Done: refresh the shared query so the finished screen shows current numbers.
+      await refetch().catch(() => null);
+      if (cancelled) return;
       setRefreshed(true);
     });
     return () => { cancelled = true; };
