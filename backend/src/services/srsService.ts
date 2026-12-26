@@ -169,7 +169,18 @@ export const srsService = {
     });
 
     // Step 4: New-word candidates — the composer trims them to the session size.
-    const requestedNewCount = legacy ? newWordCount! : size;
+    // "Palabras nuevas hoy" is a DAILY budget: words already introduced today
+    // (first trained today → now at level 1) count against it, so restarting a
+    // session later in the day doesn't introduce another full batch.
+    const introducedToday = await prisma.word.count({
+      where: {
+        topic: languageWideFilter,
+        source: sourceFilter,
+        srsLevel: 1,
+        lastTrainedAt: { gte: todayStart },
+      },
+    });
+    const requestedNewCount = legacy ? Math.max(0, newWordCount! - introducedToday) : size;
     const mode = selectionMode || 'fifo';
 
     let orderBy: any;
@@ -182,6 +193,25 @@ export const srsService = {
       orderBy = [{ createdAt: 'asc' as const }];
     }
 
+    // Priority new words: cards with a "trap" (e.g. verbs + preposition) take up
+    // to PRIORITY_NEW_PER_DAY of the day's new-word budget until they run out.
+    const PRIORITY_NEW_PER_DAY = 3;
+    let priorityNew: typeof reviewWords = [];
+    if (!errorsOnly && !reviewsOnly && requestedNewCount > 0) {
+      const priorityIntroducedToday = await prisma.word.count({
+        where: { topic: languageWideFilter, source: sourceFilter, trap: { not: null }, srsLevel: 1, lastTrainedAt: { gte: todayStart } },
+      });
+      const priorityTake = Math.min(requestedNewCount, Math.max(0, PRIORITY_NEW_PER_DAY - priorityIntroducedToday));
+      if (priorityTake > 0) {
+        priorityNew = await prisma.word.findMany({
+          where: { topic: newTopicFilter, source: sourceFilter, trap: { not: null }, srsLevel: 0, lastTrainedAt: null },
+          orderBy: [{ createdAt: 'asc' as const }],
+          take: priorityTake,
+        });
+      }
+    }
+    const restNewCount = requestedNewCount - priorityNew.length;
+
     // New words — filtered by the selected topic (if any).
     let newWords = await prisma.word.findMany({
       where: {
@@ -189,9 +219,12 @@ export const srsService = {
         source: sourceFilter,
         srsLevel: 0,
         lastTrainedAt: null,
+        id: { notIn: priorityNew.map(w => w.id) },
+        // Without a topic filter, trap cards only enter through the priority slot above.
+        ...(!errorsOnly && !topicIds?.length ? { trap: null } : {}),
       },
       orderBy,
-      take: mode === 'random' ? undefined : requestedNewCount,
+      take: mode === 'random' ? undefined : restNewCount,
     });
 
     // For random mode, shuffle and take
@@ -200,8 +233,9 @@ export const srsService = {
         const j = Math.floor(Math.random() * (i + 1));
         [newWords[i], newWords[j]] = [newWords[j], newWords[i]];
       }
-      newWords = newWords.slice(0, requestedNewCount);
+      newWords = newWords.slice(0, restNewCount);
     }
+    newWords = [...priorityNew, ...newWords];
 
     // reviewsOnly: auto-continued blocks hold only the remaining due reviews, no new words.
     if (reviewsOnly) newWords = [];
@@ -321,6 +355,7 @@ export const srsService = {
         remainingReviews: reviewWords.length - sessionReviews.length,
         remainingNew: reviewsOnly ? pending : Math.max(0, pending - newWords.length),
         tomorrowCount,
+        introducedToday,
       },
     };
   },
@@ -623,6 +658,12 @@ export const srsService = {
 
     if (!correctWord) {
       throw new Error('Word not found');
+    }
+
+    // Cards with a trap: just the right answer vs. the typical mistake.
+    if (correctWord.trap) {
+      const pair = Math.random() < 0.5 ? [correctWord.term, correctWord.trap] : [correctWord.trap, correctWord.term];
+      return { options: pair, correctAnswer: correctWord.term };
     }
 
     // Get 3 random words from the same language as distractors

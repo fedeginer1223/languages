@@ -5,7 +5,7 @@ import { X, Calendar, Star, FastForward, ChevronDown } from 'lucide-react';
 import { srsApi, topicsApi } from '../services/api';
 import { useTrainingProgress } from '../hooks/useTrainingProgress';
 import type { SrsWord } from '../services/api';
-import { SessionSizeControl, useSessionSize } from '../components/SessionSizeControl';
+import { NewWordsControl, useNewWordsToday } from '../components/SessionSizeControl';
 import { Button } from '../components/ui/Button';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -22,7 +22,10 @@ function normAnswer(s: string): string {
     .trim()
     .replace(/[‘’‛′ʼ]/g, "'") // curly/turned/prime apostrophes → '
     .replace(/[“”‟″]/g, '"')        // curly double quotes → "
-    .replace(/[.!?,;:]+$/, '');
+    .replace(/[.!?,;:]+$/, '')
+    .replace(/quelqu'un/g, 'qqn')
+    .replace(/quelque chose/g, 'qqch')
+    .replace(/\s+/g, ' ');
 }
 
 type Phase = 'mc' | 'written';
@@ -223,7 +226,7 @@ export default function SrsTrainingPage() {
   const learnedRef = useRef<Set<string>>(new Set());
   const [todayLearned, setTodayLearned] = useState(0);
   const [previousBlocksLearned, setPreviousBlocksLearned] = useState(0); // words done in earlier blocks of this visit
-  const [sessionSize, setSessionSize] = useSessionSize(languageId);
+  const [newToday, setNewToday] = useNewWordsToday(languageId);
   const [selectionMode, setSelectionMode] = useState<'fifo' | 'lifo' | 'random'>('random');
 
   const [answer, setAnswer] = useState('');
@@ -234,8 +237,8 @@ export default function SrsTrainingPage() {
   const [loadingOptions, setLoadingOptions] = useState(false);
 
   const { data: dailySession, isLoading, isFetching, refetch } = useQuery({
-    queryKey: ['srs-daily', languageId, topicIds, sessionSize, selectionMode, errorsOnly],
-    queryFn: () => srsApi.getDailySession(languageId!, topicIds, undefined, selectionMode, errorsOnly, sessionSize),
+    queryKey: ['srs-daily', languageId, topicIds, newToday, selectionMode, errorsOnly],
+    queryFn: () => srsApi.getDailySession(languageId!, topicIds, newToday, selectionMode, errorsOnly),
     enabled: !!languageId,
   });
 
@@ -414,7 +417,7 @@ export default function SrsTrainingPage() {
       if (cancelled) return;
       queryClient.invalidateQueries({ queryKey: ['due-counts', languageId], refetchType: 'all' });
       // Continuation blocks hold ONLY the remaining due reviews (never new words).
-      const res = await srsApi.getDailySession(languageId, topicIds, undefined, selectionMode, errorsOnly, sessionSize, true).catch(() => null);
+      const res = await srsApi.getDailySession(languageId, topicIds, newToday, selectionMode, errorsOnly, undefined, true).catch(() => null);
       if (cancelled) return;
       const nextWords = res ? res.words.filter(w => w.label !== 'nueva') : [];
       if (res && res.summary.reviewCount > 0 && nextWords.length > 0) {
@@ -530,9 +533,6 @@ export default function SrsTrainingPage() {
               </div>
             )}
             {s && (<>
-              {!errorsOnly && (
-                <p className="text-center text-xs uppercase tracking-wide text-muted-foreground">Hoy: {s.todayCount} repasos + {s.newCount} nuevas</p>
-              )}
               {errorsOnly ? (
                 <div className="grid grid-cols-3 gap-4">
                   <div className="p-4 bg-amber-50 rounded-lg text-center"><p className="text-3xl font-bold text-amber-600">{s.reviewCount}</p><p className="text-sm text-muted-foreground">Recordar</p></div>
@@ -540,12 +540,13 @@ export default function SrsTrainingPage() {
                   <div className="p-4 bg-green-50 rounded-lg text-center"><p className="text-3xl font-bold text-green-600">{s.mastered}</p><p className="text-sm text-muted-foreground">Dominadas</p></div>
                 </div>
               ) : (<>
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="p-4 bg-amber-50 rounded-lg text-center"><p className="text-3xl font-bold text-amber-600">{s.todayCount}</p><p className="text-sm font-medium">Para hoy</p><p className="text-xs text-muted-foreground">vencen hoy</p></div>
-                  <div className={`p-4 rounded-lg text-center ${s.overdueCount > 0 ? 'bg-orange-50' : 'bg-muted/40'}`}>
-                    <p className={`text-3xl font-bold ${s.overdueCount > 0 ? 'text-orange-600' : 'text-muted-foreground'}`}>{s.overdueCount}</p>
-                    <p className="text-sm font-medium">Atrasadas</p>
-                    <p className="text-xs text-muted-foreground">{s.overdueCount > 0 ? 'de días anteriores' : 'ninguna'}</p>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-4 bg-amber-50 rounded-lg text-center">
+                    <p className="text-3xl font-bold text-amber-600">{s.reviewCount}</p>
+                    <p className="text-sm font-medium">Repasos</p>
+                    <p className="text-xs text-muted-foreground">
+                      {s.reviewCount === 0 ? 'ninguno pendiente' : s.overdueCount > 0 ? `${s.todayCount} de hoy + ${s.overdueCount} atrasadas` : 'tocan hoy'}
+                    </p>
                     {s.overdueCount > 0 && (
                       <button
                         type="button"
@@ -557,10 +558,16 @@ export default function SrsTrainingPage() {
                       </button>
                     )}
                   </div>
-                  <div className="p-4 bg-blue-50 rounded-lg text-center"><p className="text-3xl font-bold text-blue-600">{s.newCount}</p><p className="text-sm font-medium">Nuevas</p><p className="text-xs text-muted-foreground">las eliges con el slider</p></div>
+                  <div className="p-4 bg-blue-50 rounded-lg text-center">
+                    <p className="text-3xl font-bold text-blue-600">{s.newCount}</p>
+                    <p className="text-sm font-medium">Nuevas</p>
+                    <p className="text-xs text-muted-foreground">
+                      {s.introducedToday ? `las que te quedan de ${newToday} al día` : 'eliges cuántas abajo'}
+                    </p>
+                  </div>
                 </div>
                 {([
-                  { key: 'today' as const, count: s.todayCount, title: `¿Por qué estas ${s.todayCount}?`, byLevel: s.todayByLevel, label: 'recordar' },
+                  { key: 'today' as const, count: s.todayCount, title: `¿Por qué tocan hoy ${s.todayCount}?`, byLevel: s.todayByLevel, label: 'recordar' },
                   { key: 'overdue' as const, count: s.overdueCount, title: `¿Por qué las ${s.overdueCount} atrasadas?`, byLevel: s.overdueByLevel, label: 'atrasada' },
                 ]).filter((g) => g.count > 0).map((g) => {
                   const open = openWhy === g.key;
@@ -605,7 +612,6 @@ export default function SrsTrainingPage() {
                 })}
               </>)}
               {s.forgottenCount > 0 && <div className="p-3 bg-red-50 border border-red-200 rounded-lg"><p className="text-sm text-red-700">{s.forgottenCount} olvidada{s.forgottenCount !== 1 ? 's' : ''} (vuelven a ser nuevas)</p></div>}
-              <p className="text-center text-xs text-muted-foreground">{s.inProgress} en curso · {s.mastered} dominadas · {s.pending} por introducir · {s.totalInLanguage} en total</p>
 
               {/* Topic filter */}
               {!errorsOnly && (topics?.length ?? 0) > 0 && (
@@ -626,8 +632,11 @@ export default function SrsTrainingPage() {
                 </div>
               )}
 
-              {/* Session size */}
-              <SessionSizeControl value={sessionSize} onChange={setSessionSize} summary={s} />
+              {/* New words today */}
+              <NewWordsControl value={newToday} onChange={setNewToday} introducedToday={s.introducedToday ?? 0} />
+              {!errorsOnly && s.reviewCount > 60 && s.overdueCount > 0 && (
+                <p className="text-center text-xs text-muted-foreground">Son muchos repasos: puedes usar «Dar por repasadas…» en las atrasadas.</p>
+              )}
 
               {/* Selection mode */}
               <div className="flex items-center gap-2">
@@ -803,6 +812,17 @@ export default function SrsTrainingPage() {
               <div className="text-center"><div className="text-3xl font-bold text-green-600">¡Correcto!</div></div>
             ) : (
               <div className="space-y-6">
+                {errorsOnly && currentWord.blankSentence ? (
+                  <div>
+                    <span className="text-sm text-muted-foreground">Frase</span>
+                    <p className="text-xl leading-relaxed mt-1">{currentWord.blankSentence}</p>
+                  </div>
+                ) : (
+                  <div>
+                    <span className="text-sm text-muted-foreground">Definición</span>
+                    <div className="text-2xl font-medium mt-1">{currentWord.definition}</div>
+                  </div>
+                )}
                 {!isRetyping ? (<>
                   <div className="flex items-center justify-between">
                     <p className="text-orange-600 font-medium">¡No hay problema!</p>

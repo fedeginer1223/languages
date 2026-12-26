@@ -142,6 +142,7 @@ export interface SessionComposition {
   remainingReviews: number;
   remainingNew: number;
   tomorrowCount?: number;
+  introducedToday?: number;
 }
 
 export type TranslationVerdict = 'valid' | 'almost' | 'invalid';

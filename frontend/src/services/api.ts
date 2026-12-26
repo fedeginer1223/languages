@@ -330,6 +330,7 @@ export interface StructureSessionSummary {
   remainingReviews?: number;
   remainingNew?: number;
   tomorrowCount?: number;
+  introducedToday?: number;
 }
 
 export interface JudgeResponse {

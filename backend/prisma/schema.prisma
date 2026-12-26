@@ -52,6 +52,7 @@ model Word {
   id            String    @id @default(uuid())
   term          String
   definition    String
+  trap          String?   // optional plausible-but-wrong alternative: 2-option multiple choice
   topicId       String
   source        String    @default("vocabulary") // 'vocabulary' | 'error'
   occurrences   Int       @default(1)

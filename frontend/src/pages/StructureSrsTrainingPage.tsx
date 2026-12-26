@@ -102,6 +102,8 @@ interface StructureSnapshot {
   wrongExamples: number;
   almostExamples: number;
   phase: 'input' | 'retry-banner';
+  /** structureId -> example the user failed, so the retry shows that same one. */
+  failedExamples?: Record<string, string>;
 }
 
 export default function StructureSrsTrainingPage() {
@@ -134,6 +136,8 @@ export default function StructureSrsTrainingPage() {
   // Structures whose SRS side-effect (advance or reschedule) has already been
   // committed this session. Used to gate SRS calls to first-appearance only.
   const seenIdsRef = useRef<Set<string>>(new Set());
+  // Example the user failed per structure: the retry round repeats it.
+  const failedExamplesRef = useRef<Record<string, string>>({});
 
   const [currentExample, setCurrentExample] = useState<StructureExample | null>(null);
 
@@ -185,7 +189,9 @@ export default function StructureSrsTrainingPage() {
   // Pick example whenever we land on a new structure (or the same structure in a new round)
   useEffect(() => {
     if (!currentStructure) return;
-    setCurrentExample(pickLeastMasteredExample(currentStructure));
+    const failedId = failedExamplesRef.current[currentStructure.id];
+    const failed = failedId ? currentStructure.examples.find((e) => e.id === failedId) : undefined;
+    setCurrentExample(failed ?? pickLeastMasteredExample(currentStructure));
     setAnswer('');
     setRetypeAnswer('');
     setLastWrong('');
@@ -209,7 +215,7 @@ export default function StructureSrsTrainingPage() {
       v: 1, items, structureIdx: idx, retryQueue, roundNumber,
       seenIds: [...seenIdsRef.current], sessionTotal,
       completedStructures, advancedStructures, correctExamples, wrongExamples, almostExamples,
-      phase: snapPhase,
+      phase: snapPhase, failedExamples: failedExamplesRef.current,
     });
   }, [started, phase, items, structureIdx, retryQueue, roundNumber, sessionTotal,
     completedStructures, advancedStructures, correctExamples, wrongExamples, almostExamples]);
@@ -224,6 +230,7 @@ export default function StructureSrsTrainingPage() {
     const d = pendingProgress;
     if (!d) return;
     seenIdsRef.current = new Set(d.seenIds);
+    failedExamplesRef.current = d.failedExamples ?? {};
     setCompletedStructures(d.completedStructures);
     setAdvancedStructures(d.advancedStructures);
     setCorrectExamples(d.correctExamples);
@@ -356,6 +363,7 @@ export default function StructureSrsTrainingPage() {
         structuresApi.reschedule(currentStructure.id).catch(() => undefined);
       }
     }
+    failedExamplesRef.current = { ...failedExamplesRef.current, [currentStructure.id]: currentExample.id };
     setRetryQueue((q) => [...q, currentStructure]);
     goToNextStructure();
   }, [retypeAnswer, currentExample, currentStructure, goToNextStructure]);
@@ -417,7 +425,7 @@ export default function StructureSrsTrainingPage() {
           summary={preview?.summary}
           selectionMode={selectionMode}
           setSelectionMode={setSelectionMode}
-          onStart={() => { setSessionId(Date.now()); setStarted(true); }}
+          onStart={() => { failedExamplesRef.current = {}; setSessionId(Date.now()); setStarted(true); }}
           pending={pendingProgress ? { done: pendingProgress.completedStructures, total: pendingProgress.sessionTotal } : null}
           onResume={resumeProgress}
           onDiscard={() => progress.clear()}
@@ -457,6 +465,7 @@ export default function StructureSrsTrainingPage() {
                 setStarted(false); setItems([]); setStructureIdx(0); setResumedSession(false); setSessionTotal(0);
                 setRetryQueue([]); setRoundNumber(1);
                 seenIdsRef.current = new Set();
+                failedExamplesRef.current = {};
                 setCurrentExample(null);
                 setCompletedStructures(0); setAdvancedStructures(0);
                 setCorrectExamples(0); setWrongExamples(0); setAlmostExamples(0);
