@@ -28,6 +28,7 @@ function normAnswer(s: string): string {
     .replace(/\bsome(one|body)\b/g, 'sb')
     .replace(/\bsomething\b/g, 'sth')
     .replace(/\bapologiz/g, 'apologis')
+    .replace(/\bthink about doing\b/g, 'think of doing') // both are correct
     .replace(/\s+/g, ' ');
 }
 
