@@ -63,6 +63,24 @@ function diffWords(a: string, b: string): { aParts: DiffPart[]; bParts: DiffPart
   return { aParts, bParts };
 }
 
+/** Gap sentence with the blank drawn inline, plus the Spanish hint and translation. */
+function GapPrompt({ example, filled }: { example: StructureExample; filled?: string }) {
+  const [before, after] = (example.gapText ?? '').split('___');
+  return (
+    <div className="space-y-1">
+      <div className="text-2xl leading-snug">
+        {before}
+        {filled
+          ? <span className="font-semibold text-green-700 underline underline-offset-4">{filled}</span>
+          : <span className="inline-block border-b-2 border-primary min-w-[80px] mx-1 align-baseline">&nbsp;</span>}
+        {after}
+      </div>
+      {example.gapHint && <div className="text-sm text-muted-foreground">Pista: {example.gapHint}</div>}
+      {example.spanish && <div className="text-sm text-muted-foreground italic">{example.spanish}</div>}
+    </div>
+  );
+}
+
 function DiffLine({ parts, mode }: { parts: DiffPart[]; mode: 'del' | 'add' }) {
   return (
     <>
@@ -80,8 +98,8 @@ function DiffLine({ parts, mode }: { parts: DiffPart[]; mode: 'del' | 'add' }) {
   );
 }
 
-function pickLeastMasteredExample(structure: StructureSessionItem): StructureExample | null {
-  const usable = structure.examples.filter((e) => (e.spanish ?? '').trim().length > 0);
+function pickLeastMasteredExample(structure: StructureSessionItem, gap = false): StructureExample | null {
+  const usable = structure.examples.filter((e) => gap ? !!e.gapText : (e.spanish ?? '').trim().length > 0);
   if (usable.length === 0) return null;
   const minCorrect = Math.min(...usable.map((e) => e.correctCount));
   const candidates = usable.filter((e) => e.correctCount === minCorrect);
@@ -175,11 +193,14 @@ export default function StructureSrsTrainingPage() {
   });
 
   const currentStructure = items[structureIdx];
+  // Fill-the-gap exercise (ladder step 1) when the server chose it and the example has a gap.
+  const isGap = currentStructure?.exercise === 'gap' && !!currentExample?.gapText;
+  const gapFull = (a: string) => (currentExample?.gapText ?? '').replace('___', a.trim());
 
   // Bootstrap items when session starts
   useEffect(() => {
     if (data && started && items.length === 0) {
-      const usable = data.structures.filter((s) => s.examples.some((e) => (e.spanish ?? '').trim().length > 0));
+      const usable = data.structures.filter((s) => s.examples.some((e) => (e.spanish ?? '').trim().length > 0 || (s.exercise === 'gap' && !!e.gapText)));
       setItems(usable);
       setSessionTotal(usable.length);
       setPhase(usable.length > 0 ? 'input' : 'done');
@@ -191,7 +212,7 @@ export default function StructureSrsTrainingPage() {
     if (!currentStructure) return;
     const failedId = failedExamplesRef.current[currentStructure.id];
     const failed = failedId ? currentStructure.examples.find((e) => e.id === failedId) : undefined;
-    setCurrentExample(failed ?? pickLeastMasteredExample(currentStructure));
+    setCurrentExample(failed ?? pickLeastMasteredExample(currentStructure, currentStructure.exercise === 'gap'));
     setAnswer('');
     setRetypeAnswer('');
     setLastWrong('');
@@ -311,12 +332,15 @@ export default function StructureSrsTrainingPage() {
     setPhase('judging');
     let result: JudgeExampleResult;
     let noAi = false;
+    const toJudge = isGap ? gapFull(trimmed) : trimmed;
     try {
-      result = await structuresApi.judgeExample(currentExample.id, trimmed, Date.now() - shownAtRef.current);
+      result = isGap && isCorrect(trimmed, currentExample.gapAnswer ?? '')
+        ? { verdict: 'valid', explanation: '', source: 'exact' }
+        : await structuresApi.judgeExample(currentExample.id, toJudge, Date.now() - shownAtRef.current);
       noAi = result.source === 'fallback';
     } catch {
       noAi = true;
-      result = isCorrect(trimmed, currentExample.text)
+      result = isCorrect(toJudge, currentExample.text)
         ? { verdict: 'valid', explanation: '', source: 'fallback' }
         : { verdict: 'invalid', explanation: '', source: 'fallback' };
     }
@@ -340,11 +364,11 @@ export default function StructureSrsTrainingPage() {
       structuresApi.recordExampleAttempt(currentExample.id, false).catch(() => undefined);
       setPhase('retype');
     }
-  }, [answer, currentExample, currentStructure]);
+  }, [answer, currentExample, currentStructure, isGap]);
 
   const submitRetype = useCallback(() => {
     if (!currentExample || !currentStructure) return;
-    if (!isCorrect(retypeAnswer, currentExample.text)) {
+    if (!isCorrect(retypeAnswer, isGap ? (currentExample.gapAnswer ?? '') : currentExample.text)) {
       // Wrong retype: clear and let them try again.
       setRetypeAnswer('');
       setTimeout(() => retypeInputRef.current?.focus(), 30);
@@ -366,7 +390,7 @@ export default function StructureSrsTrainingPage() {
     failedExamplesRef.current = { ...failedExamplesRef.current, [currentStructure.id]: currentExample.id };
     setRetryQueue((q) => [...q, currentStructure]);
     goToNextStructure();
-  }, [retypeAnswer, currentExample, currentStructure, goToNextStructure]);
+  }, [retypeAnswer, currentExample, currentStructure, goToNextStructure, isGap]);
 
   const markAsCorrectOverride = useCallback(() => {
     if (!currentExample || !currentStructure) return;
@@ -509,7 +533,10 @@ export default function StructureSrsTrainingPage() {
       {currentStructure && phase !== 'retry-banner' && (
         <div className="mb-4 flex items-center gap-2">
           <Badge variant="secondary">{currentStructure.category}</Badge>
-          <span className="font-mono text-sm text-muted-foreground truncate">{currentStructure.pattern}</span>
+          {/* In a gap exercise the pattern IS the answer: only reveal it after answering. */}
+          {!(isGap && (phase === 'input' || phase === 'judging')) && (
+            <span className="font-mono text-sm text-muted-foreground truncate">{currentStructure.pattern}</span>
+          )}
         </div>
       )}
 
@@ -517,8 +544,8 @@ export default function StructureSrsTrainingPage() {
         <Card className="border-2">
           <CardContent className="pt-6 pb-6 space-y-5">
             <div>
-              <div className="text-xs uppercase text-muted-foreground tracking-wider mb-1">Traduce al idioma objetivo</div>
-              <div className="text-2xl leading-snug">{currentExample.spanish}</div>
+              <div className="text-xs uppercase text-muted-foreground tracking-wider mb-1">{isGap ? 'Completa el hueco' : 'Traduce al idioma objetivo'}</div>
+              {isGap ? <GapPrompt example={currentExample} /> : <div className="text-2xl leading-snug">{currentExample.spanish}</div>}
               {currentExample.correctCount >= 2 && (
                 <div className="mt-2 text-xs text-green-700 flex items-center gap-1">
                   <CheckCircle2 className="w-3 h-3" /> Dominado ({currentExample.correctCount}/2)
@@ -531,7 +558,7 @@ export default function StructureSrsTrainingPage() {
                 ref={inputRef}
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
-                placeholder="Tu traducción…"
+                placeholder={isGap ? 'Lo que falta…' : 'Tu traducción…'}
                 className="text-lg h-12"
                 autoCapitalize="off"
                 autoCorrect="off"
@@ -553,8 +580,8 @@ export default function StructureSrsTrainingPage() {
         <Card className="border-2">
           <CardContent className="pt-6 pb-6 space-y-5">
             <div>
-              <div className="text-xs uppercase text-muted-foreground tracking-wider mb-1">Traduce al idioma objetivo</div>
-              <div className="text-2xl leading-snug">{currentExample.spanish}</div>
+              <div className="text-xs uppercase text-muted-foreground tracking-wider mb-1">{isGap ? 'Completa el hueco' : 'Traduce al idioma objetivo'}</div>
+              {isGap ? <GapPrompt example={currentExample} /> : <div className="text-2xl leading-snug">{currentExample.spanish}</div>}
             </div>
             <Input value={answer} disabled readOnly className="text-lg h-12" />
             <p className="text-sm text-muted-foreground flex items-center gap-2">
@@ -570,8 +597,9 @@ export default function StructureSrsTrainingPage() {
             {(() => {
               const almost = judgeResult?.verdict === 'almost';
               const corrected = judgeResult?.corrected;
-              const differsFromRef = normalizeForMatch(answer) !== normalizeForMatch(currentExample.text);
-              const diff = almost && corrected ? diffWords(answer.trim(), corrected) : null;
+              const shown = isGap ? gapFull(answer) : answer.trim();
+              const differsFromRef = normalizeForMatch(shown) !== normalizeForMatch(currentExample.text);
+              const diff = almost && corrected ? diffWords(shown, corrected) : null;
               return (
                 <>
                   <div className={`flex items-center gap-2 ${almost ? 'text-amber-600' : 'text-green-600'}`}>
@@ -580,12 +608,12 @@ export default function StructureSrsTrainingPage() {
                   </div>
                   <div>
                     <div className="text-xs uppercase text-muted-foreground tracking-wider mb-1">Prompt</div>
-                    <div className="text-base">{currentExample.spanish}</div>
+                    <div className="text-base">{isGap ? currentExample.gapText : currentExample.spanish}</div>
                   </div>
                   <div>
                     <div className="text-xs uppercase text-muted-foreground tracking-wider mb-1">Tu respuesta</div>
                     <div className={`text-lg font-medium ${almost ? 'text-amber-900' : 'text-green-800'}`}>
-                      {diff ? <DiffLine parts={diff.aParts} mode="del" /> : answer}
+                      {diff ? <DiffLine parts={diff.aParts} mode="del" /> : shown}
                     </div>
                   </div>
                   {almost && (
@@ -622,12 +650,12 @@ export default function StructureSrsTrainingPage() {
           <CardContent className="pt-6 pb-6 space-y-4">
             <div className="flex items-center gap-2 text-red-600">
               <XCircle className="w-6 h-6" />
-              <span className="text-lg font-semibold">Incorrecto — cópiala para memorizarla</span>
+              <span className="text-lg font-semibold">{isGap ? 'Incorrecto — escríbelo para memorizarlo' : 'Incorrecto — cópiala para memorizarla'}</span>
             </div>
 
             <div>
               <div className="text-xs uppercase text-muted-foreground tracking-wider mb-1">Prompt</div>
-              <div className="text-base">{currentExample.spanish}</div>
+              <div className="text-base">{isGap ? currentExample.gapText : currentExample.spanish}</div>
             </div>
 
             {lastWrong ? (
@@ -653,8 +681,10 @@ export default function StructureSrsTrainingPage() {
             {noAiNote && <p className="text-xs text-muted-foreground">Sin IA: comparado con la referencia</p>}
 
             <div className="rounded-md bg-amber-50 border border-amber-200 p-3">
-              <div className="text-xs uppercase text-amber-900 font-semibold tracking-wider mb-1">Referencia</div>
-              <div className="text-lg font-medium text-amber-900">{currentExample.text}</div>
+              <div className="text-xs uppercase text-amber-900 font-semibold tracking-wider mb-1">{isGap ? 'Lo que faltaba' : 'Referencia'}</div>
+              {isGap
+                ? <div className="text-lg text-amber-900">{(currentExample.gapText ?? '').split('___')[0]}<span className="font-semibold underline underline-offset-4">{currentExample.gapAnswer}</span>{(currentExample.gapText ?? '').split('___')[1]}</div>
+                : <div className="text-lg font-medium text-amber-900">{currentExample.text}</div>}
             </div>
 
             <form onSubmit={(e) => { e.preventDefault(); submitRetype(); }} className="space-y-3">
@@ -662,7 +692,7 @@ export default function StructureSrsTrainingPage() {
                 ref={retypeInputRef}
                 value={retypeAnswer}
                 onChange={(e) => setRetypeAnswer(e.target.value)}
-                placeholder="Cópiala exactamente…"
+                placeholder={isGap ? 'Escribe lo que faltaba…' : 'Cópiala exactamente…'}
                 className="text-lg h-12"
                 autoCapitalize="off"
                 autoCorrect="off"

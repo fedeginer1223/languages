@@ -25,6 +25,9 @@ function normAnswer(s: string): string {
     .replace(/[.!?,;:]+$/, '')
     .replace(/quelqu'un/g, 'qqn')
     .replace(/quelque chose/g, 'qqch')
+    .replace(/\bsome(one|body)\b/g, 'sb')
+    .replace(/\bsomething\b/g, 'sth')
+    .replace(/\bapologiz/g, 'apologis')
     .replace(/\s+/g, ' ');
 }
 

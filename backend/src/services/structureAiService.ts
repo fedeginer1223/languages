@@ -143,6 +143,49 @@ Responde SOLO con JSON estricto, sin markdown: {"verdict":"valid"|"almost"|"inva
 
 export const structureAiService = {
   /**
+   * Turn example sentences into fill-the-gap exercises: the fixed part of the
+   * structure is replaced by "___" and returned as the answer, plus a short
+   * Spanish hint. Items that don't reassemble into the original are dropped.
+   */
+  async generateGaps(input: { languageName: string; pattern: string; sentences: { id: string; text: string }[] }): Promise<Record<string, { gapText: string; answer: string; hint: string }>> {
+    if (input.sentences.length === 0) return {};
+    const prompt = `Eres un profesor de ${input.languageName}. Vas a crear ejercicios de RELLENAR EL HUECO para practicar esta estructura:
+
+ESTRUCTURA: ${input.pattern}
+
+Para cada frase, sustituye por "___" (tres guiones bajos, UNA sola vez) la parte FIJA de la estructura tal y como aparece en la frase (con su conjugación/forma). No quites el contenido variable de los huecos del patrón. Si la estructura es un verbo con régimen (p. ej. "consider doing"), el hueco es la forma que se practica (p. ej. "considering expanding" → hueco = la parte que depende del patrón).
+- "answer": el texto exacto que has quitado (copiado literal de la frase).
+- "hint": pista breve en español (2-6 palabras) del significado de lo que falta, sin dar la respuesta en ${input.languageName}.
+
+FRASES:
+${input.sentences.map((x, i) => `${i + 1}. ${x.text}`).join('\n')}
+
+Responde SOLO con JSON, sin markdown: {"items":[{"n":1,"gapText":"...","answer":"...","hint":"..."}, ...]}`;
+    try {
+      const res = await getClient().messages.create({
+        model: MODEL,
+        max_tokens: 200 + input.sentences.length * 150,
+        messages: [{ role: 'user', content: prompt }],
+      });
+      const text = res.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+      const parsed = safeJsonParse<{ items?: { n?: number; gapText?: string; answer?: string; hint?: string }[] }>(text);
+      const out: Record<string, { gapText: string; answer: string; hint: string }> = {};
+      for (const it of parsed?.items ?? []) {
+        const src = input.sentences[(it.n ?? 0) - 1];
+        const gapText = String(it.gapText ?? '').trim();
+        const answer = String(it.answer ?? '').trim();
+        if (!src || !answer || gapText.split('___').length !== 2) continue;
+        if (normalizeForMatch(gapText.replace('___', answer)) !== normalizeForMatch(src.text)) continue;
+        out[src.id] = { gapText, answer, hint: String(it.hint ?? '').trim() };
+      }
+      return out;
+    } catch (e: any) {
+      console.warn('[generateGaps] failed:', e?.message ?? e);
+      return {};
+    }
+  },
+
+  /**
    * Judge a translation against the cue, the structure and natural usage (not against the reference).
    * Never throws: on any failure degrades to exact comparison with the reference.
    */

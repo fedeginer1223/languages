@@ -7,6 +7,8 @@ import { composeSession, clampSessionSize, DEFAULT_SESSION_SIZE } from '../utils
 
 const SRS_INTERVALS: Record<number, number> = { 0: 0, 1: 3, 2: 7, 3: 15, 4: 30 };
 const MAX_SRS_LEVEL = 6;
+/** Structures at this level or below are practised as fill-the-gap (ladder step 1). */
+const GAP_MAX_LEVEL = 1;
 
 // Time limits per SRS level (seconds). Drops as fluency builds.
 const TIME_LIMITS_SEC: Record<number, number> = {
@@ -130,6 +132,30 @@ export const structureSrsService = {
     // 5. Interleave — shuffled only AFTER choosing which items make the session.
     const combined = shuffle([...sessionReviews, ...newStructures]);
 
+    // Ladder step 1: low-level structures are practised as fill-the-gap.
+    // STRUCTURE_TRAINING_MODE=legacy turns this off (translation only, as before).
+    const ladder = process.env.STRUCTURE_TRAINING_MODE !== 'legacy';
+    const gapIds = new Set<string>();
+    if (ladder) {
+      const lang = await prisma.language.findUnique({ where: { id: languageId }, select: { name: true } });
+      await Promise.all(combined.filter((s) => s.srsLevel <= GAP_MAX_LEVEL).map(async (s) => {
+        const missing = s.examples.filter((e) => !e.gapText && e.text.trim());
+        if (missing.length > 0) {
+          const gaps = await structureAiService.generateGaps({
+            languageName: lang?.name ?? '', pattern: s.pattern,
+            sentences: missing.map((e) => ({ id: e.id, text: e.text })),
+          });
+          for (const e of missing) {
+            const g = gaps[e.id];
+            if (!g) continue;
+            await prisma.structureExample.update({ where: { id: e.id }, data: { gapText: g.gapText, gapAnswer: g.answer, gapHint: g.hint } });
+            Object.assign(e, { gapText: g.gapText, gapAnswer: g.answer, gapHint: g.hint });
+          }
+        }
+        if (s.examples.some((e) => e.gapText)) gapIds.add(s.id);
+      }));
+    }
+
     const tomorrowStart = addDays(now, 1);
     const tomorrowCount = await prisma.structure.count({
       where: {
@@ -155,6 +181,7 @@ export const structureSrsService = {
       structures: combined.map((s) => ({
         ...s,
         label: s.srsLevel === 0 && !s.lastTrainedAt ? 'nueva' : 'recordar',
+        exercise: gapIds.has(s.id) ? 'gap' : 'translate',
         timeLimitSec: structureSrsService.getTimeLimit(s.srsLevel),
       })),
       summary: {

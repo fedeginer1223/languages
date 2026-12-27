@@ -53,20 +53,25 @@ function LanguageNode({
     refetchInterval: 60_000,
   });
 
-  const sections = [
+  // `lang.sections` only governs the original toggleable sections; books and
+  // structures were added later and are always shown.
+  const enabled = (lang.sections ?? 'vocabulary,verbs,essays').split(',').map((x) => x.trim());
+  const isHidden = (key: string) => ['vocabulary', 'verbs', 'essays'].includes(key) && !enabled.includes(key);
+  const allSections = [
     { key: 'vocabulary' as const, name: 'Vocabulario', icon: BookOpen, href: `/languages/${lang.id}` },
     { key: 'books' as const, name: 'Libros', icon: BookMarked, href: `/languages/${lang.id}/books` },
     { key: 'verbs' as const, name: 'Verbos', icon: Pencil, href: `/languages/${lang.id}/verbs` },
     { key: 'essays' as const, name: 'Redacciones', icon: FileText, href: `/languages/${lang.id}/essays` },
     { key: 'structures' as const, name: 'Estructuras', icon: Sparkles, href: `/languages/${lang.id}/structures` },
   ];
+  const sections = allSections.filter((s) => !isHidden(s.key));
 
   const sectionCount = (key: 'vocabulary' | 'verbs' | 'essays' | 'structures' | 'books') => {
     if (!due) return 0;
     if (key === 'essays' || key === 'books') return 0;
     return due[key];
   };
-  const totalDue = due ? due.vocabulary + due.verbs + due.structures : 0;
+  const totalDue = due ? (isHidden('vocabulary') ? 0 : due.vocabulary) + (isHidden('verbs') ? 0 : due.verbs) + due.structures : 0;
 
   return (
     <div>

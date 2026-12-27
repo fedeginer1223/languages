@@ -323,6 +323,9 @@ model StructureExample {
   structureId   String
   text          String    // target-language sentence (french/english) used as reference for validation
   spanish       String?   // spanish prompt the user translates from; null on legacy rows
+  gapText       String?   // fill-the-gap version of `text` with "___" (AI-generated once, cached)
+  gapAnswer     String?   // what goes in the gap
+  gapHint       String?   // short Spanish hint for the gap
   order         Int       @default(0)
   attempts      Int       @default(0)
   correctCount  Int       @default(0)

@@ -79,11 +79,18 @@ Opcional (más adelante)
 
 ## Fase 0 — Preparación (reversible)
 
-- [ ] Ajuste `STRUCTURE_TRAINING_MODE` (`ladder` | `legacy`), por defecto `ladder`.
-      `legacy` = comportamiento actual intacto.
+- [x] Ajuste `STRUCTURE_TRAINING_MODE` (`ladder` | `legacy`), variable de entorno del backend, por defecto `ladder`.
+      `legacy` = comportamiento actual intacto (solo traducir).
 - [ ] Nada de migraciones destructivas. `StructureExample`, `StructureAttempt` y el modo traducir se quedan.
 
-## Fase 1 — Escalón 1: rellenar hueco
+## Fase 1 — Escalón 1: rellenar hueco (hecho)
+
+Implementado de forma más simple que lo planeado: en vez de un párrafo nuevo por ejercicio, la IA
+convierte **una vez** cada frase de ejemplo en hueco (`gapText`/`gapAnswer`/`gapHint` en
+`structure_examples`, columnas opcionales) y se reutiliza. Nivel 0–1 → hueco; nivel 2+ → traducir
+(hasta que exista la Fase 2). Acierto exacto no llama a la IA; si no coincide, el juez actual decide
+(válida / casi = desliz menor / inválida). Al fallar se escribe lo que faltaba. La estructura no se
+muestra mientras respondes (sería la respuesta).
 
 Backend
 - [ ] `structureAiService`: generar párrafo corto (2–3 frases) con la estructura y devolverlo con

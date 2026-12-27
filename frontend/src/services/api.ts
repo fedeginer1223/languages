@@ -279,6 +279,9 @@ export interface StructureExample {
   id: string;
   text: string;                // target-language reference translation
   spanish: string | null;      // spanish prompt (null on legacy rows)
+  gapText?: string | null;     // fill-the-gap sentence with "___"
+  gapAnswer?: string | null;
+  gapHint?: string | null;
   order: number;
   attempts: number;
   correctCount: number;
@@ -313,6 +316,7 @@ export interface TranslationExampleDraft {
 export interface StructureSessionItem extends Structure {
   label: 'nueva' | 'recordar';
   timeLimitSec: number;
+  exercise?: 'gap' | 'translate';
 }
 
 export interface StructureSessionSummary {
